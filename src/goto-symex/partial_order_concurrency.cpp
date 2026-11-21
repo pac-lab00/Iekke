@@ -11,6 +11,8 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 
 #include "partial_order_concurrency.h"
 
+#include <cstdlib>
+
 #include <util/arith_tools.h>
 #include <util/bitvector_types.h>
 #include <util/simplify_expr.h>
@@ -165,6 +167,11 @@ void partial_order_concurrencyt::build_clock_type()
   PRECONDITION(!numbering.empty());
 
   std::size_t width = address_bits(numbering.size());
+  // LAZYPO_RRCLOCK=R: the clock is the round of a round-robin schedule
+  // (lexicographic order round, thread, program order), so it needs only
+  // the bits of R rounds
+  if(const char *rr = getenv("LAZYPO_RRCLOCK"))
+    width = address_bits(std::strtoul(rr, nullptr, 10));
   clock_type = unsignedbv_typet(width);
 }
 
@@ -192,6 +199,22 @@ exprt partial_order_concurrencyt::before(
     if(e1->atomic_section_id!=0 &&
        e1->atomic_section_id==e2->atomic_section_id)
       ops.push_back(equal_exprt(clock(e1, ax), clock(e2, ax)));
+    else if(getenv("LAZYPO_RRCLOCK"))
+    {
+      // round-robin order: (clock, thread, program order), lexicographic
+      const unsigned t1 = e1->source.thread_nr, t2 = e2->source.thread_nr;
+      if(t1 == t2)
+      {
+        if(numbering.at(e1) < numbering.at(e2))
+          ops.push_back(
+            binary_relation_exprt(clock(e1, ax), ID_le, clock(e2, ax)));
+        else
+          ops.push_back(false_exprt{});
+      }
+      else
+        ops.push_back(binary_relation_exprt(
+          clock(e1, ax), t1 < t2 ? ID_le : ID_lt, clock(e2, ax)));
+    }
     else
       ops.push_back(
         binary_relation_exprt(clock(e1, ax), ID_lt, clock(e2, ax)));

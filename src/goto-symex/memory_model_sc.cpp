@@ -13,6 +13,7 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 
 #include <util/std_expr.h>
 #include <iostream>
+#include <cstdlib>
 
 void memory_model_sct::
 operator()(symex_target_equationt &equation, message_handlert &message_handler)
@@ -21,6 +22,16 @@ operator()(symex_target_equationt &equation, message_handlert &message_handler)
   log.statistics() << "Adding SC constraints" << messaget::eom;
 
   build_event_lists(equation, message_handler);
+  if(getenv("LAZYPO_ENCSIZE"))
+  {
+    std::size_t nr = 0, nw = 0, rw = 0;
+    for(const auto &a : address_map)
+      nr += a.second.reads.size(), nw += a.second.writes.size(),
+        rw += a.second.reads.size() * a.second.writes.size();
+    std::cout << "ENCEVENTS cbmc objects=" << address_map.size()
+              << " reads=" << nr << " writes=" << nw << " rxw=" << rw
+              << " events=" << numbering.size() << "\n";
+  }
   build_clock_type();
 
   if(enable_datarace)

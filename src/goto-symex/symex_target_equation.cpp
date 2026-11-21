@@ -31,6 +31,53 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <algorithm>
 #include <vector>
 #include "ssa_step.h"
+#include <map>
+#include <solvers/sat/cnf.h>
+
+// encsize: clauses/variables added per constraint family (LAZYPO_ENCSIZE=1)
+namespace
+{
+std::map<std::string, std::pair<long, long>> encsize_tally;
+bool encsize_on() { return getenv("LAZYPO_ENCSIZE") != nullptr; }
+std::pair<long, long> encsize_now(decision_proceduret &dp)
+{
+  auto *pc = dynamic_cast<prop_conv_solvert *>(&dp);
+  if(!pc)
+    return {0, 0};
+  propt &p = pc->encsize_prop();
+  auto *c = dynamic_cast<cnft *>(&p);
+  return {(long)p.no_variables(), c ? (long)c->no_clauses() : 0L};
+}
+std::string encsize_family(const std::string &comment)
+{
+  static const char *pre[] = {"write constraint", "read constraint",
+    "value narrowing", "array rf", "private", nullptr};
+  for(int i = 0; pre[i]; ++i)
+    if(comment.rfind(pre[i], 0) == 0)
+      return pre[i];
+  return comment.substr(0, 48);
+}
+struct encsize_scopet
+{
+  decision_proceduret &dp;
+  std::string fam;
+  std::pair<long, long> a;
+  encsize_scopet(decision_proceduret &d, std::string f) : dp(d), fam(std::move(f))
+  {
+    if(encsize_on())
+      a = encsize_now(dp);
+  }
+  ~encsize_scopet()
+  {
+    if(!encsize_on())
+      return;
+    auto b = encsize_now(dp);
+    auto &t = encsize_tally[fam];
+    t.first += b.first - a.first;
+    t.second += b.second - a.second;
+  }
+};
+} // namespace
 
 static std::function<void(solver_hardnesst &)>
 hardness_register_ssa(std::size_t step_index, const SSA_stept &step)
@@ -348,6 +395,7 @@ void symex_target_equationt::convert_without_assertions(
     hardness.register_ssa_size(SSA_steps.size());
   });
 
+  auto es_start_ = encsize_now(decision_procedure);
   convert_guards(decision_procedure);
   convert_assignments(decision_procedure);
   convert_decls(decision_procedure);
@@ -356,6 +404,23 @@ void symex_target_equationt::convert_without_assertions(
   convert_function_calls(decision_procedure);
   convert_io(decision_procedure);
   convert_constraints(decision_procedure);
+  if(encsize_on())
+  {
+    auto e = encsize_now(decision_procedure);
+    long sv = 0, sc = 0;
+    for(const auto &t : encsize_tally)
+    {
+      std::cout << "ENCSIZE\t" << t.first << "\t" << t.second.first << "\t"
+                << t.second.second << "\n";
+      sv += t.second.first;
+      sc += t.second.second;
+    }
+    std::cout << "ENCSIZE\tother (guards/assume/goto/decl)\t"
+              << (e.first - es_start_.first - sv) << "\t"
+              << (e.second - es_start_.second - sc) << "\n";
+    std::cout << "ENCSIZE\tTOTAL-before-assertions\t" << e.first << "\t"
+              << e.second << "\n" << std::flush;
+  }
 }
 
 void symex_target_equationt::convert(decision_proceduret &decision_procedure)
@@ -389,6 +454,7 @@ void symex_target_equationt::convert_assignments(
         mstream << messaget::eom;
       });
 
+      encsize_scopet es_(decision_procedure, "program assignment");
       decision_procedure.set_to_true(step.cond_expr);
       step.converted = true;
       with_solver_hardness(
@@ -523,6 +589,7 @@ void symex_target_equationt::convert_constraints(
         mstream << messaget::eom;
       });
 
+      encsize_scopet es_(decision_procedure, encsize_family(id2string(step.comment)));
       decision_procedure.set_to_true(step.cond_expr);
       step.converted = true;
 

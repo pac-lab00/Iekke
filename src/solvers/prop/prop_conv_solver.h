@@ -135,6 +135,10 @@ protected:
 
   propt &prop;
 
+public:
+  propt &encsize_prop() { return prop; }
+
+protected:
   messaget log;
 
   static const char *context_prefix;
