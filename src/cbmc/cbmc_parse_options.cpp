@@ -271,6 +271,36 @@ void cbmc_parse_optionst::get_command_line_options(optionst &options)
     options.set_option("por", true);
   }
 
+  // --round-clock: see the clock comment in partial_order_concurrency.h.
+  // Only CBMC's SC partial-order encoding (--cbmc-memory-model, no --rounds)
+  // reads it.
+  if(cmdline.isset("round-clock"))
+  {
+    const std::string value = cmdline.get_value("round-clock");
+    if(
+      !cmdline.isset("cbmc-memory-model") || cmdline.isset("rounds") ||
+      cmdline.isset("infer-rounds") ||
+      (cmdline.isset("mm") && cmdline.get_value("mm") != "sc"))
+    {
+      log.error() << "--round-clock needs --cbmc-memory-model with the SC "
+                     "memory model, and no --rounds or --infer-rounds"
+                  << messaget::eom;
+      exit(CPROVER_EXIT_USAGE_ERROR);
+    }
+    if(
+      value != "auto" &&
+      (value.empty() ||
+       value.find_first_not_of("0123456789") != std::string::npos ||
+       std::stoul(value) == 0))
+    {
+      log.error() << "--round-clock takes a positive number of rounds or "
+                     "auto"
+                  << messaget::eom;
+      exit(CPROVER_EXIT_USAGE_ERROR);
+    }
+    options.set_option("round-clock", value);
+  }
+
   // Give an array allocated with a non-constant number of elements n a
   // constant number K, under the condition n <= K, cut like an unwinding
   // bound; it applies to every run, sequential or not. Field sensitivity

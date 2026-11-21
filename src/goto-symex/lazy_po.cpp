@@ -160,26 +160,6 @@ void lazy_pot::operator()(
 
   collect_reads_and_writes(equation.SSA_steps);
   phase("collect-events");
-  if(getenv("LAZYPO_ENCSIZE"))
-  {
-    std::size_t nr = 0, nw = 0, br = 0, bw = 0, nl = 0;
-    auto width = [](const typet &t) -> std::size_t {
-      return can_cast_type<bitvector_typet>(t)
-               ? to_bitvector_type(t).get_width() : 0;
-    };
-    for(const auto &e : reads)
-      for(const auto &x : e.second)
-        ++nr, br += width(x.s_it->ssa_lhs.type());
-    for(const auto &e : writes)
-      for(const auto &x : e.second)
-        ++nw, bw += width(x.s_it->ssa_lhs.type());
-    for(const auto &l : labels)
-      nl += l.second;
-    std::cout << "ENCEVENTS rr objects=" << global_variables.size()
-              << " reads=" << nr << " writes=" << nw << " read_bits=" << br
-              << " write_bits=" << bw << " threads=" << threads + 1
-              << " labels=" << nl << " rounds=" << rounds << "\n";
-  }
 
   // LAZYPO_ROUND_BOUND=1 prints the static round bound (compute_round_bound)
   // and carries on; LAZYPO_ROUND_BOUND=only prints it and exits before any

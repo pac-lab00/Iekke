@@ -11,8 +11,6 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 
 #include "partial_order_concurrency.h"
 
-#include <cstdlib>
-
 #include <util/arith_tools.h>
 #include <util/bitvector_types.h>
 #include <util/simplify_expr.h>
@@ -166,13 +164,37 @@ void partial_order_concurrencyt::build_clock_type()
 {
   PRECONDITION(!numbering.empty());
 
-  std::size_t width = address_bits(numbering.size());
-  // LAZYPO_RRCLOCK=R: the clock is the round of a round-robin schedule
-  // (lexicographic order round, thread, program order), so it needs only
-  // the bits of R rounds
-  if(const char *rr = getenv("LAZYPO_RRCLOCK"))
-    width = address_bits(std::strtoul(rr, nullptr, 10));
+  // --round-clock R: a clock holds a round, 0..R-1, not a position among
+  // all events
+  std::size_t width = address_bits(round_clock > 0 ? round_clock
+                                                   : numbering.size());
   clock_type = unsignedbv_typet(width);
+}
+
+std::size_t &round_clock_rounds()
+{
+  static std::size_t rounds = 0;
+  return rounds;
+}
+
+exprt partial_order_concurrencyt::strictly_before(
+  event_it e1, event_it e2, axiomt axiom)
+{
+  const symbol_exprt c1 = clock(e1, axiom), c2 = clock(e2, axiom);
+  if(round_clock == 0)
+    return binary_relation_exprt(c1, ID_lt, c2);
+
+  // Round-robin order: round, then thread, then program order. Within a
+  // round, thread t runs before thread t' > t, so an event of t may share
+  // its round with a later event of t'; one of a higher thread may not.
+  const unsigned t1 = e1->source.thread_nr, t2 = e2->source.thread_nr;
+  if(t1 == t2)
+  {
+    if(numbering.at(e1) < numbering.at(e2))
+      return binary_relation_exprt(c1, ID_le, c2);
+    return false_exprt{};
+  }
+  return binary_relation_exprt(c1, t1 < t2 ? ID_le : ID_lt, c2);
 }
 
 exprt partial_order_concurrencyt::before(
@@ -199,25 +221,8 @@ exprt partial_order_concurrencyt::before(
     if(e1->atomic_section_id!=0 &&
        e1->atomic_section_id==e2->atomic_section_id)
       ops.push_back(equal_exprt(clock(e1, ax), clock(e2, ax)));
-    else if(getenv("LAZYPO_RRCLOCK"))
-    {
-      // round-robin order: (clock, thread, program order), lexicographic
-      const unsigned t1 = e1->source.thread_nr, t2 = e2->source.thread_nr;
-      if(t1 == t2)
-      {
-        if(numbering.at(e1) < numbering.at(e2))
-          ops.push_back(
-            binary_relation_exprt(clock(e1, ax), ID_le, clock(e2, ax)));
-        else
-          ops.push_back(false_exprt{});
-      }
-      else
-        ops.push_back(binary_relation_exprt(
-          clock(e1, ax), t1 < t2 ? ID_le : ID_lt, clock(e2, ax)));
-    }
     else
-      ops.push_back(
-        binary_relation_exprt(clock(e1, ax), ID_lt, clock(e2, ax)));
+      ops.push_back(strictly_before(e1, e2, ax));
   }
 
   POSTCONDITION(!ops.empty());

@@ -1,0 +1,9 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3
+^Round clock: 3 rounds (given)$
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring

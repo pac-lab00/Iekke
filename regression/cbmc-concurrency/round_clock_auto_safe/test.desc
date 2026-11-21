@@ -1,0 +1,9 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock auto --unwind 2 --unwinding-assertions
+^Round clock: [0-9][0-9]* rounds (static round bound [0-9][0-9]*)$
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring

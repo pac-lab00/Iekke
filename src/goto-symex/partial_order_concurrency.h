@@ -98,6 +98,20 @@ protected:
 
   typet clock_type;
 
+public:
+  /// --round-clock: 0 is CBMC's clock, one value per event. R > 0 makes the
+  /// clock of an event its round in a round-robin schedule of R rounds, and
+  /// the order lexicographic in (round, thread, program order): see
+  /// before(). Set before the memory model runs.
+  std::size_t round_clock = 0;
+
+protected:
+  /// Strict order of two events, as their positions in the total order a
+  /// model describes: clock(e1) < clock(e2), or, under --round-clock, e1
+  /// comes first in (round, thread, program order). Unlike before() it does
+  /// not treat an atomic section as one point.
+  exprt strictly_before(event_it e1, event_it e2, axiomt axiom);
+
   /// Produce a clock symbol for some event
   /// \param e: event is either shared read/write or spawn
   /// \param axiom: clock variable
@@ -122,6 +136,8 @@ protected:
   /// if \p e1 and \p e2 are in the same atomic section then constrain with
   ///   equality between their clocks
   /// otherwise constrain with \p e1 clock being less than \p e2 clock
+  /// (under --round-clock: \p e1 first in (round, thread, program order),
+  /// see strictly_before)
   /// \param e1: preceding event
   /// \param e2: succeeding event
   /// \param axioms: clocks to be included in the resulting constraint
@@ -129,6 +145,11 @@ protected:
   exprt before(event_it e1, event_it e2, unsigned axioms);
   virtual exprt before(event_it e1, event_it e2)=0;
 };
+
+/// The --round-clock R of the memory model that built the equation, read by
+/// build_goto_trace to order steps with equal clocks; 0 when off. One process
+/// runs one verification, as for infer_rounds_bound().
+std::size_t &round_clock_rounds();
 
 #if 0
 #include <list>

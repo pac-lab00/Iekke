@@ -239,6 +239,7 @@ void run_property_decider(
   "(max-rounds):" \
   "(infer-rounds-first):" \
   "(infer-rounds-direct):" \
+  "(round-clock):" \
   "(unwind-min):" \
   "(unwind-max):" \
   "(ignore-properties-before-unwind-min)" \
@@ -292,6 +293,12 @@ void run_property_decider(
   "                              most N (default 6), build one formula with B\n" \
   "                              rounds; otherwise first a block of\n" \
   " --infer-rounds-first N       rounds (default 3), then B\n" \
+  " --round-clock R|auto         with --cbmc-memory-model: an event's clock\n" \
+  "                              is its round among R (ordered round, thread,\n" \
+  "                              program order) instead of its position among\n" \
+  "                              all events. auto takes R from the static\n" \
+  "                              round bound (+2 with --datarace) and keeps\n" \
+  "                              CBMC's clock when the bound reaches 64\n" \
   " --incremental-loop L         check properties after each unwinding\n" \
   "                              of loop L\n" \
   "                              (use --show-loops to get the loop IDs)\n" \

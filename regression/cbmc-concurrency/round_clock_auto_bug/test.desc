@@ -1,0 +1,9 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock auto
+^Round clock: [0-9][0-9]* rounds (static round bound [0-9][0-9]*)$
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring

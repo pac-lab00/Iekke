@@ -263,21 +263,21 @@ void memory_model_baset::add_adjacency(
   event_it y,
   const event_listt &shared_events)
 {
-  const symbol_exprt cx = clock(x, AX_PROPAGATION);
-  const symbol_exprt cy = clock(y, AX_PROPAGATION);
+  // Positions in the total order of the model: under --round-clock two
+  // events may share a clock, and their order is then (thread, program
+  // order), exactly as before() decides it.
   add_constraint(
     equation,
-    implies_exprt(adj, binary_relation_exprt(cx, ID_lt, cy)),
+    implies_exprt(adj, strictly_before(x, y, AX_PROPAGATION)),
     "race-adjacent", x->source);
   for(const auto &e : shared_events)
   {
     if(e == x || e == y || e->guard.is_false())
       continue;
-    const symbol_exprt ce = clock(e, AX_PROPAGATION);
     exprt between = and_exprt(
       e->guard,
-      binary_relation_exprt(cx, ID_lt, ce),
-      binary_relation_exprt(ce, ID_lt, cy));
+      strictly_before(x, e, AX_PROPAGATION),
+      strictly_before(e, y, AX_PROPAGATION));
     add_constraint(
       equation, implies_exprt(adj, not_exprt(between)),
       "race-adjacent", x->source);

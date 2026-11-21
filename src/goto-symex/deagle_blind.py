@@ -775,7 +775,15 @@ PROOF_FLAGS = (flags.replace("--allow-pointer-unsoundness ", "")
 # (--cbmc-memory-model) on the SAT solver. Deagle's ordering-consistency
 # solvers are not used for proofs: they are not trusted to be sound.
 ROUNDS_PROOF_FLAGS = "--rounds 1 --infer-rounds --max-rounds 64 --por "
-MEMORY_MODEL_PROOF_FLAGS = "--cbmc-memory-model "
+# --round-clock auto (partial_order_concurrency.h): the clock of an event is
+# its round in a round-robin schedule of R rounds, R the static round bound
+# (+2 for data races), so it still covers every schedule; the run keeps
+# CBMC's clock when the bound reaches its cap. Smaller formulas, same
+# verdicts on the measured tasks. Off: not part of a shipped configuration.
+ROUND_CLOCK_IN_PROOF = False
+MEMORY_MODEL_PROOF_FLAGS = ("--cbmc-memory-model "
+                            + ("--round-clock auto " if ROUND_CLOCK_IN_PROOF
+                               else ""))
 # For data races the encoding of all interleavings counts two accesses as a
 # race when they can be adjacent in some interleaving. It proves small
 # lock-based programs quickly but grows with the number of access pairs, so

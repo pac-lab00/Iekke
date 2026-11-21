@@ -255,6 +255,12 @@ void build_goto_trace(
 
   mp_integer current_time=0;
 
+  // --round-clock: room for every thread number in a time key
+  mp_integer round_clock_thread_slots = 1;
+  for(const auto &step : target.SSA_steps)
+    if(step.source.thread_nr + 1 > round_clock_thread_slots)
+      round_clock_thread_slots = step.source.thread_nr + 1;
+
   ssa_step_iteratort last_step_to_keep = target.SSA_steps.end();
   bool last_step_was_kept = false;
   ssa_step_iteratort deferred_last_step = target.SSA_steps.end();
@@ -447,6 +453,13 @@ void build_goto_trace(
             current_time = *cv;
           else
             current_time = 0;
+          // --round-clock: the clock is a round, shared by the events of
+          // several threads; within it the order is thread, then program
+          // order. The thread goes into the key, and steps with equal keys
+          // keep SSA order, which is program order within one thread.
+          if(round_clock_rounds() > 0)
+            current_time = current_time * round_clock_thread_slots +
+                           it->source.thread_nr;
         }
       }
       else if(it->is_atomic_end() && current_time<0)

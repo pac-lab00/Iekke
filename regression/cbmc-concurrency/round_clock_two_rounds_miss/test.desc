@@ -1,0 +1,9 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 2
+^Round clock: 2 rounds (given)$
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring

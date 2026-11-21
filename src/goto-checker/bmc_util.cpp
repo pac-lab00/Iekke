@@ -619,6 +619,52 @@ void apply_lazy_po(
   lazy_po(equation, ui_message_handler);
 }
 
+/// --round-clock R|auto: the number of rounds the clock ranges over, 0 for
+/// CBMC's clock. An explicit R is taken as given. auto takes the static round
+/// bound B (round_bound.h) of `equation`, computed on a copy as for
+/// --infer-rounds: every SC execution of the unwound program has an
+/// equivalent round-robin schedule of at most B rounds, so the clock loses no
+/// execution. A data race needs two more rounds (the two accesses have to be
+/// adjacent, which may take a round of their own each), so --datarace takes
+/// B+2. When the bound search reaches its cap of 64 the bound is not known and
+/// CBMC's clock is kept.
+static std::size_t round_clock_from_options(
+  const symex_target_equationt &equation,
+  const optionst &options,
+  const namespacet &ns,
+  ui_message_handlert &ui_message_handler)
+{
+  const std::string value = options.get_option("round-clock");
+  if(value.empty())
+    return 0;
+  messaget log(ui_message_handler);
+  if(value != "auto")
+  {
+    const std::size_t rounds = std::stoul(value);
+    log.status() << "Round clock: " << rounds << " rounds (given)"
+                 << messaget::eom;
+    return rounds;
+  }
+  const std::size_t cap = 64;
+  symex_target_equationt probe_equation{equation};
+  bool at_cap = false;
+  const std::size_t bound = std::max<std::size_t>(
+    1,
+    make_lazy_po(options, ns, 1).static_round_bound(probe_equation, cap, at_cap));
+  if(at_cap)
+  {
+    log.warning() << "Round clock: the static round bound reaches the cap of "
+                  << cap << " rounds; keeping CBMC's clock" << messaget::eom;
+    return 0;
+  }
+  const bool race = options.get_bool_option("datarace");
+  const std::size_t rounds = race ? bound + 2 : bound;
+  log.status() << "Round clock: " << rounds << " rounds (static round bound "
+               << bound << (race ? ", +2 for data races" : "") << ")"
+               << messaget::eom;
+  return rounds;
+}
+
 void infer_rounds_prepare(
   const symex_target_equationt &equation,
   const optionst &options,
@@ -691,6 +737,9 @@ void postprocess_equation(
 
       std::unique_ptr<memory_model_baset> memory_model =
       get_memory_model(options, ns);
+      memory_model->round_clock =
+        round_clock_from_options(equation, options, ns, ui_message_handler);
+      round_clock_rounds() = memory_model->round_clock;
 
       // __SZH_ADD_BEGIN__
       if(options.get_bool_option("deagle-closure"))

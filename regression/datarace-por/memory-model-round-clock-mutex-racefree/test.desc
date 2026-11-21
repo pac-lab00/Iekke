@@ -1,0 +1,9 @@
+CORE
+main.c
+--datarace --cbmc-memory-model --round-clock auto --no-assertions --unwind 2 --unwinding-assertions --allow-pointer-unsoundness
+^Round clock: [0-9][0-9]* rounds (static round bound [0-9][0-9]*, +2 for data races)$
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
