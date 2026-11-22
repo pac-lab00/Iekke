@@ -12,6 +12,7 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 #include "memory_model.h"
 #include <iostream>
 
+#include <util/arith_tools.h>
 #include <util/std_expr.h>
 
 memory_model_baset::memory_model_baset(const namespacet &_ns)
@@ -320,6 +321,24 @@ void memory_model_baset::data_race(symex_target_equationt &equation)
       // so they never lie strictly between.  Ties between unrelated events
       // can always be broken towards adjacency, so this only admits real
       // interleavings.
+      // LAZYPO_CHECK_AFTER=K under --round-clock R > K (as in lazy_pot): a
+      // race whose later access is in a round below K lies in an execution
+      // prefix of K rounds, already shown race-free at the same unwinding.
+      const std::size_t k = check_after_from_environment();
+      if(round_clock > 0 && k > 0 && k < round_clock)
+      {
+        const constant_exprt k_expr = from_integer(k, clock_type);
+        add_constraint(
+          equation,
+          implies_exprt(
+            race_var,
+            or_exprt(
+              binary_relation_exprt(
+                clock(first_event, AX_PROPAGATION), ID_ge, k_expr),
+              binary_relation_exprt(
+                clock(second_event, AX_PROPAGATION), ID_ge, k_expr))),
+          "race-check-after", first_event->source);
+      }
       const symbol_exprt adj_fs = nondet_bool_symbol("adjacent");
       const symbol_exprt adj_sf = nondet_bool_symbol("adjacent");
       add_constraint(

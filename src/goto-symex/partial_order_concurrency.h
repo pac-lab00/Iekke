@@ -151,6 +151,11 @@ protected:
 /// runs one verification, as for infer_rounds_bound().
 std::size_t &round_clock_rounds();
 
+/// LAZYPO_CHECK_AFTER=K: executions of at most K rounds were shown free of
+/// violations at the same unwinding (0: not set). See lazy_pot and
+/// memory_model_sct::check_after_rounds.
+std::size_t check_after_from_environment();
+
 #if 0
 #include <list>
 #include <map>

@@ -11,6 +11,7 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 
 #include "memory_model_sc.h"
 
+#include <util/arith_tools.h>
 #include <util/std_expr.h>
 #include <iostream>
 #include <map>
@@ -36,9 +37,43 @@ operator()(symex_target_equationt &equation, message_handlert &message_handler)
   if(!use_deagle)
     from_read(equation);
 
+  check_after_rounds(equation);
+
   // std::cout << "see the equation!\n";
   // equation.output(std::cout);
   // std::cout << "finish seeing!\n";
+}
+
+void memory_model_sct::check_after_rounds(symex_target_equationt &equation)
+{
+  // LAZYPO_CHECK_AFTER=K under --round-clock R > K (as in lazy_pot): every
+  // execution of at most K rounds was shown free of violations at the same
+  // unwinding. An assertion whose thread made its last clocked access
+  // before it in a round below K ends an execution prefix made of the events
+  // up to that access, all in rounds below K: a K-round execution prefix,
+  // already checked. So the assertion is checked only when that access is in
+  // round K or later. An assertion with no clocked access before it in its
+  // thread is always checked.
+  const std::size_t k = check_after_from_environment();
+  if(round_clock == 0 || k == 0 || k >= round_clock)
+    return;
+  const constant_exprt k_expr = from_integer(k, clock_type);
+  std::map<unsigned, event_it> last_access;
+  for(auto it = equation.SSA_steps.begin(); it != equation.SSA_steps.end();
+      ++it)
+  {
+    if(numbering.find(event_it(it)) != numbering.end())
+      last_access[it->source.thread_nr] = event_it(it);
+    else if(it->is_assert())
+    {
+      const auto last = last_access.find(it->source.thread_nr);
+      if(last == last_access.end())
+        continue;
+      it->cond_expr = or_exprt(
+        binary_relation_exprt(clock(last->second, AX_PROPAGATION), ID_lt, k_expr),
+        it->cond_expr);
+    }
+  }
 }
 
 exprt memory_model_sct::before(event_it e1, event_it e2)

@@ -17,6 +17,9 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 class memory_model_sct:public memory_model_baset
 {
 public:
+  /// LAZYPO_CHECK_AFTER=K with --round-clock: see check_after_rounds
+  void check_after_rounds(symex_target_equationt &equation);
+
   explicit memory_model_sct(const namespacet &_ns):
     memory_model_baset(_ns)
   {

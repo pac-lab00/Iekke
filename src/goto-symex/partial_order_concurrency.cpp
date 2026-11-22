@@ -12,6 +12,9 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 #include "partial_order_concurrency.h"
 
 #include <util/arith_tools.h>
+
+#include <cstdlib>
+#include <string>
 #include <util/bitvector_types.h>
 #include <util/simplify_expr.h>
 
@@ -169,6 +172,15 @@ void partial_order_concurrencyt::build_clock_type()
   std::size_t width = address_bits(round_clock > 0 ? round_clock
                                                    : numbering.size());
   clock_type = unsignedbv_typet(width);
+}
+
+std::size_t check_after_from_environment()
+{
+  static const std::size_t k = [] {
+    const char *e = getenv("LAZYPO_CHECK_AFTER");
+    return e ? std::stoul(e) : std::size_t{0};
+  }();
+  return k;
 }
 
 std::size_t &round_clock_rounds()
