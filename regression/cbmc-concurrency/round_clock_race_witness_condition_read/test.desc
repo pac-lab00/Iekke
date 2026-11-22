@@ -1,0 +1,15 @@
+CORE
+main.c
+--no-assertions --datarace --cbmc-memory-model --round-clock 2 --unwind 2 --glucose --yaml-witness -
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+type: .target., action: .follow., location: {file_name: .main.c., line: 5}
+type: .target., action: .follow., location: {file_name: .main.c., line: 11}
+--
+^warning: ignoring
+--
+Under the memory-model encoding the trace has no step for a shared read in
+a condition (line 5) and shows writes as plain assignments; the witness
+writer takes the racing pair from the two lines the race assertion names.
+Without that, no witness is written.

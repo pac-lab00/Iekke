@@ -37,6 +37,8 @@ Module: Violation Witnesses in the YAML Format
 #include <algorithm>
 
 #include <cctype>
+#include <cstdlib>
+#include <iterator>
 #include <fstream>
 #include <map>
 #include <ostream>
@@ -186,13 +188,74 @@ bool yaml_violation_content(
     // pair the datarace constraint blames
     auto second = goto_trace.steps.end();
     auto first = goto_trace.steps.end();
-    for(auto it = goto_trace.steps.begin(); it != goto_trace.steps.end(); ++it)
+    // Under --cbmc-memory-model the trace holds every shared access, not
+    // only the blamed pair; the race assertion names the two lines ("... on
+    // variable v between line A and line B"). The pair is the last access
+    // at line A and an access at line B of another thread, the latest such.
+    std::size_t line_a = 0, line_b = 0;
     {
-      if(!it->is_shared_read() && !it->is_shared_write())
-        continue;
-      if(second == goto_trace.steps.end() || second->thread_nr != it->thread_nr)
-        first = second;
-      second = it;
+      const std::string &c = failed->comment;
+      const std::string key = "between line ";
+      const auto pa = c.find(key);
+      const auto pb = pa == std::string::npos ? pa : c.find(" and line ", pa);
+      if(pa != std::string::npos && pb != std::string::npos)
+      {
+        line_a = std::strtoul(c.c_str() + pa + key.size(), nullptr, 10);
+        line_b = std::strtoul(c.c_str() + pb + 10, nullptr, 10);
+      }
+    }
+    const auto line_of = [](goto_tracet::stepst::const_iterator it) {
+      return std::strtoul(
+        id2string(it->pc->source_location().get_line()).c_str(), nullptr, 10);
+    };
+    // shared accesses appear as assignments in that trace, and a read in a
+    // condition as no step of its own (the race assertion carries its line):
+    // any step at the line in the program file (not the library), except
+    // function calls and returns
+    const auto is_access = [](goto_tracet::stepst::const_iterator it) {
+      if(
+        it->type == goto_trace_stept::typet::FUNCTION_CALL ||
+        it->type == goto_trace_stept::typet::FUNCTION_RETURN)
+      {
+        return false;
+      }
+      const std::string file = id2string(it->pc->source_location().get_file());
+      return !file.empty() && file.rfind("<builtin", 0) != 0;
+    };
+    if(line_a != 0 && line_b != 0)
+    {
+      for(auto x = goto_trace.steps.begin(); x != goto_trace.steps.end(); ++x)
+      {
+        if(!is_access(x) || line_of(x) != line_a)
+          continue;
+        for(auto y = goto_trace.steps.begin(); y != goto_trace.steps.end(); ++y)
+        {
+          if(
+            !is_access(y) || line_of(y) != line_b ||
+            y->thread_nr == x->thread_nr)
+          {
+            continue;
+          }
+          first = x;
+          second = y;
+        }
+      }
+      // keep the trace order of the two
+      if(first != goto_trace.steps.end() &&
+         std::distance(goto_trace.steps.begin(), second) <
+           std::distance(goto_trace.steps.begin(), first))
+        std::swap(first, second);
+    }
+    if(first == goto_trace.steps.end())
+    {
+      for(auto it = goto_trace.steps.begin(); it != goto_trace.steps.end(); ++it)
+      {
+        if(!it->is_shared_read() && !it->is_shared_write())
+          continue;
+        if(second == goto_trace.steps.end() || second->thread_nr != it->thread_nr)
+          first = second;
+        second = it;
+      }
     }
     if(first == goto_trace.steps.end())
       return false;
