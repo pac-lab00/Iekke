@@ -39,9 +39,96 @@ operator()(symex_target_equationt &equation, message_handlert &message_handler)
 
   check_after_rounds(equation);
 
+  clock_partial_order_reduction(equation, message_handler);
+
   // std::cout << "see the equation!\n";
   // equation.output(std::cout);
   // std::cout << "finish seeing!\n";
+}
+
+void memory_model_sct::clock_partial_order_reduction(
+  symex_target_equationt &equation,
+  message_handlert &message_handler)
+{
+  // --clock-por under --round-clock: each execution is represented with its
+  // events in their earliest rounds. Let p be the event of thread t before e
+  // in program order. When e is in a later round than p, some event f of
+  // another thread that conflicts with e (same address, one of them a write)
+  // lies between p and e in the order. Otherwise every event between them
+  // commutes with e, and e can move to p's round, right after p: e reads
+  // and writes the same values, and so does every other event. Moving an
+  // event earlier lowers the sum of the clocks, so repeating it ends, in an
+  // equivalent execution that satisfies every constraint here, within the
+  // same rounds.
+  //
+  // Applied only where that argument is immediate: e and p with the same
+  // guard (e happens exactly when p does; program order is not guarded, so
+  // a p on another path would have a meaningless clock), neither in an
+  // atomic section (its events share a clock and move together), e not a
+  // spawn. Not under data races: moving e can separate two adjacent
+  // conflicting accesses, so races are not preserved (see block_can_race
+  // in lazy_po_canonical.cpp for the round-robin case).
+  if(!clock_por || round_clock == 0)
+    return;
+  if(enable_datarace)
+    return;
+
+  per_thread_mapt per_thread_map;
+  build_per_thread_map(equation, per_thread_map);
+  std::size_t constrained = 0;
+
+  for(const auto &thread : per_thread_map)
+  {
+    event_it previous = equation.SSA_steps.end();
+    for(const event_it &e : thread.second)
+    {
+      if(e->is_memory_barrier())
+        continue;
+      const event_it p = previous;
+      previous = e;
+      if(
+        p == equation.SSA_steps.end() || e->is_spawn() ||
+        p->guard != e->guard || e->atomic_section_id != 0 ||
+        p->atomic_section_id != 0)
+      {
+        continue;
+      }
+
+      const auto rec = address_map.find(address(e));
+      if(rec == address_map.end())
+        continue;
+      exprt::operandst reasons;
+      const auto add_reasons = [&](const event_listt &others) {
+        for(const event_it &f : others)
+        {
+          if(f->source.thread_nr == e->source.thread_nr)
+            continue;
+          reasons.push_back(and_exprt(
+            f->guard,
+            strictly_before(p, f, AX_PROPAGATION),
+            strictly_before(f, e, AX_PROPAGATION)));
+        }
+      };
+      add_reasons(rec->second.writes);
+      if(e->is_shared_write())
+        add_reasons(rec->second.reads);
+
+      add_constraint(
+        equation,
+        implies_exprt(
+          and_exprt(
+            e->guard,
+            binary_relation_exprt(
+              clock(p, AX_PROPAGATION), ID_lt, clock(e, AX_PROPAGATION))),
+          disjunction(reasons)),
+        "clock-por",
+        e->source);
+      ++constrained;
+    }
+  }
+  messaget log{message_handler};
+  log.statistics() << "clock POR: " << constrained << " events constrained"
+                   << messaget::eom;
 }
 
 void memory_model_sct::check_after_rounds(symex_target_equationt &equation)

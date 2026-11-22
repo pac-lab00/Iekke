@@ -20,6 +20,11 @@ public:
   /// LAZYPO_CHECK_AFTER=K with --round-clock: see check_after_rounds
   void check_after_rounds(symex_target_equationt &equation);
 
+  /// --clock-por with --round-clock: earliest-round representatives
+  void clock_partial_order_reduction(
+    symex_target_equationt &equation,
+    message_handlert &message_handler);
+
   explicit memory_model_sct(const namespacet &_ns):
     memory_model_baset(_ns)
   {

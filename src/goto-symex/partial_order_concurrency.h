@@ -105,6 +105,10 @@ public:
   /// before(). Set before the memory model runs.
   std::size_t round_clock = 0;
 
+  /// --clock-por: with a round clock, every event in its earliest round
+  /// (memory_model_sct::clock_partial_order_reduction)
+  bool clock_por = false;
+
 protected:
   /// Strict order of two events, as their positions in the total order a
   /// model describes: clock(e1) < clock(e2), or, under --round-clock, e1

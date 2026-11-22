@@ -740,6 +740,7 @@ void postprocess_equation(
       memory_model->round_clock =
         round_clock_from_options(equation, options, ns, ui_message_handler);
       round_clock_rounds() = memory_model->round_clock;
+      memory_model->clock_por = options.get_bool_option("clock-por");
 
       // __SZH_ADD_BEGIN__
       if(options.get_bool_option("deagle-closure"))

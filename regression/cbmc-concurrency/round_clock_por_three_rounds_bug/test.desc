@@ -1,0 +1,14 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --clock-por --verbosity 8
+^clock POR: [1-9][0-9]* events constrained$
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+The bug needs three rounds. The earliest-round reduction keeps a later
+round for an event only when a conflicting event of another thread lies
+between it and the previous event of its thread; a reduction that never
+allows a later round reports SUCCESSFUL here.

@@ -239,7 +239,7 @@ void run_property_decider(
   "(max-rounds):" \
   "(infer-rounds-first):" \
   "(infer-rounds-direct):" \
-  "(round-clock):" \
+  "(round-clock):(clock-por)" \
   "(unwind-min):" \
   "(unwind-max):" \
   "(ignore-properties-before-unwind-min)" \
