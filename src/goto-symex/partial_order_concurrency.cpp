@@ -199,6 +199,18 @@ exprt partial_order_concurrencyt::strictly_before(
   // Round-robin order: round, then thread, then program order. Within a
   // round, thread t runs before thread t' > t, so an event of t may share
   // its round with a later event of t'; one of a higher thread may not.
+  // Events of one atomic section happen together: neither is strictly
+  // before the other (as with CBMC's clock, where they share a value).
+  // Otherwise the next event of the section lies "between" its first event
+  // and any event outside, and that event can never be adjacent to one of
+  // another thread (race-adjacent), which loses every race on a write made
+  // inside an atomic section (04_incdec_cas-race).
+  if(
+    e1->atomic_section_id != 0 &&
+    e1->atomic_section_id == e2->atomic_section_id)
+  {
+    return false_exprt{};
+  }
   const unsigned t1 = e1->source.thread_nr, t2 = e2->source.thread_nr;
   if(t1 == t2)
   {

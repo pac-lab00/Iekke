@@ -1,0 +1,14 @@
+CORE
+main.c
+--no-assertions --datarace --cbmc-memory-model --round-clock 2 --unwind 2 --glucose
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+The write to value inside the compare-and-swap has events of the same atomic
+section before and after it. Under the round clock those counted as lying
+between it and any event outside, so it was never adjacent to the read of the
+other thread and the race was lost (04_incdec_cas-race). Plain CBMC and the
+fixed round clock report it.
