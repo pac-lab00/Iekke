@@ -60,7 +60,10 @@ symex_configt::symex_configt(const optionst &options)
     dynamic_array_bound(options.get_unsigned_int_option("dynamic-array-bound")),
     summarise_guards(options.get_bool_option("summarise-guards")),
     infer_alloc_types(options.get_bool_option("infer-alloc-types")),
-    merge_exclusive_threads(options.get_bool_option("merge-exclusive-threads"))
+    merge_exclusive_threads(options.get_bool_option("merge-exclusive-threads")),
+    thread_reductions(
+      options.get_unsigned_int_option("rounds") > 0 ||
+      !options.get_option("round-clock").empty())
 {
 }
 
@@ -472,9 +475,9 @@ std::unique_ptr<goto_symext::statet> goto_symext::initialize_entry_point_state(
   state->dirty = &path_storage.dirty;
 
   // Static thread-exclusivity information, if the caller computed any. It is
-  // only ever computed under --rounds (lazy_po), so the pointer stays null and
-  // this is a complete no-op for default CBMC runs.
-  if(symex_config.lazy_po_rounds > 0 && !thread_exclusive_variables.empty())
+  // only ever computed under --rounds or --round-clock, so the pointer stays
+  // null and this is a complete no-op for default CBMC runs.
+  if(symex_config.thread_reductions && !thread_exclusive_variables.empty())
     state->thread_exclusive = &thread_exclusive_variables;
 
   if(own_view_reads)

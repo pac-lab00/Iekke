@@ -47,6 +47,14 @@ protected:
   /// under the round-robin (--rounds) encoding: thread-exclusive variables
   /// and thread-management loops, with the thread-creation bound they set.
   void setup_thread_analyses();
+
+  /// --rounds or --round-clock: the thread analyses and reductions of the
+  /// round-robin encoding apply (see symex_configt::thread_reductions)
+  bool thread_reductions() const
+  {
+    return options.get_unsigned_int_option("rounds") > 0 ||
+           !options.get_option("round-clock").empty();
+  }
   /// Repeat symex, seeded with the pointers published so far, until no
   /// published entry a pass consulted grows (CBMC #305).
   void symex_seeded_passes(bool own_view_reads);

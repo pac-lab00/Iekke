@@ -79,8 +79,15 @@ struct symex_configt final
 
   /// --merge-exclusive-threads: a thread created by the same instruction of
   /// the same parent as a pending thread, on a path that excludes every
-  /// creation of that thread, reuses it (see symex_start_thread); --rounds only
+  /// creation of that thread, reuses it (see symex_start_thread); --rounds
+  /// and --round-clock only
   bool merge_exclusive_threads;
+
+  /// The thread reductions of the round-robin encoding (merged exclusive
+  /// creations, thread-exclusive variables) apply: --rounds or --round-clock.
+  /// The memory model then takes a spawn's thread from the spawn step
+  /// (memory_model_sct::thread_spawn), not from counting spawns.
+  bool thread_reductions;
 
   /// \brief Construct a symex_configt using options specified in an
   /// \ref optionst

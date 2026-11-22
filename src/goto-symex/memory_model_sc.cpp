@@ -13,6 +13,7 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 
 #include <util/std_expr.h>
 #include <iostream>
+#include <map>
 
 void memory_model_sct::
 operator()(symex_target_equationt &equation, message_handlert &message_handler)
@@ -63,7 +64,17 @@ void memory_model_sct::thread_spawn(
   // thread spawn: the spawn precedes the first
   // instruction of the new thread in program order
 
-  unsigned next_thread_id=0;
+  // The spawn step names the thread it creates. Under
+  // --merge-exclusive-threads (symex_start_thread) creations on paths that
+  // exclude each other share one thread: each of them precedes the thread
+  // only when it happens, otherwise the unexecuted spawn, still ordered in
+  // its parent's program order, would push the thread after parent events
+  // of the other path.
+  std::map<std::size_t, std::size_t> spawns_of;
+  for(const auto &step : equation.SSA_steps)
+    if(step.is_spawn())
+      ++spawns_of[step.spawned_thread_nr];
+
   for(eventst::const_iterator
       e_it=equation.SSA_steps.begin();
       e_it!=equation.SSA_steps.end();
@@ -72,9 +83,10 @@ void memory_model_sct::thread_spawn(
     if(e_it->is_spawn())
     {
       per_thread_mapt::const_iterator next_thread=
-        per_thread_map.find(++next_thread_id);
+        per_thread_map.find(e_it->spawned_thread_nr);
       if(next_thread==per_thread_map.end())
         continue;
+      const bool merged = spawns_of[e_it->spawned_thread_nr] > 1;
 
       // add a constraint for all events,
       // considering regression/cbmc-concurrency/pthread_create_tso1
@@ -87,6 +99,12 @@ void memory_model_sct::thread_spawn(
         {
           if(use_deagle)
             add_oc_edge(equation, e_it, *n_it, is_apo(e_it, *n_it) ? "apo" : "po", true_exprt());
+          else if(merged)
+            add_constraint(
+              equation,
+              implies_exprt(e_it->guard, before(e_it, *n_it)),
+              "thread-spawn",
+              e_it->source);
           else
             add_constraint(equation, before(e_it, *n_it), "thread-spawn", e_it->source);
         }

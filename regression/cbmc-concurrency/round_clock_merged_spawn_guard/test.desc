@@ -1,0 +1,14 @@
+CORE
+main.c
+--unwind 2 --merge-exclusive-threads --cbmc-memory-model --round-clock 3 --glucose --verbosity 8
+^EXIT=10$
+^SIGNAL=0$
+^thread creation merged into thread 1$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+Two thread creations on paths that exclude each other share one thread.
+The creation that does not happen must not order the thread: without the
+guard on the spawn constraint the thread runs after g = 1 on both paths
+and the assertion failure is missed.

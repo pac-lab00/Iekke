@@ -70,10 +70,11 @@ void goto_symext::symex_start_thread(statet &state)
   // it, through the phi functions where the paths meet. One body instead of
   // one per path, with the same executions: the creations exclude each other,
   // so at most one of them happens in each.
-  // Only for --rounds: the memory models without it number the threads by
-  // counting spawns (memory_model_sct::thread_spawn).
+  // Only for --rounds and --round-clock: memory_model_sct::thread_spawn takes
+  // the spawned thread from the spawn step and makes the spawn constraint of
+  // a merged thread conditional on its creation.
   std::size_t new_thread_nr = state.threads.size();
-  if(symex_config.merge_exclusive_threads && symex_config.lazy_po_rounds > 0)
+  if(symex_config.merge_exclusive_threads && symex_config.thread_reductions)
   {
     for(std::size_t t = 0; t < state.threads.size(); ++t)
     {

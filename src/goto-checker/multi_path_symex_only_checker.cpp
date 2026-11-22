@@ -157,7 +157,7 @@ void multi_path_symex_only_checkert::generate_equation()
   // from a thread's own view what only that thread writes. Gated like the
   // analyses of setup_thread_analyses.
   const bool own_view_reads = options.get_bool_option("own-view-reads") &&
-                              options.get_unsigned_int_option("rounds") > 0;
+                              thread_reductions();
   symex.own_view_reads = own_view_reads;
   symex.own_view.known.clear();
   symex.own_view.active = false;
@@ -220,7 +220,7 @@ void multi_path_symex_only_checkert::setup_thread_analyses()
   // Also skipped under symex-driven lazy loading, where the full
   // goto_functionst is not available up front.
   if(
-    options.get_unsigned_int_option("rounds") > 0 &&
+    thread_reductions() &&
     !options.get_bool_option("symex-driven-lazy-loading"))
   {
     symex.thread_exclusive_variables = compute_thread_exclusive_variables(
@@ -238,7 +238,7 @@ void multi_path_symex_only_checkert::setup_thread_analyses()
       options.get_unsigned_int_option("thread-creation-bound");
 
     if(
-      bound > 0 && options.get_unsigned_int_option("rounds") > 0 &&
+      bound > 0 && thread_reductions() &&
       !options.get_bool_option("symex-driven-lazy-loading"))
     {
       std::vector<std::size_t> handle_array_sizes;
