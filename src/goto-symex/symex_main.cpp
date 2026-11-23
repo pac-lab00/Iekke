@@ -1238,22 +1238,24 @@ void goto_symext::symex_datarace(std::string filename)
       }
       else // Method 2
       {
+        // No condition recorded means the analysis could not tell when
+        // this access takes effect -- not that it never does: a store
+        // through a pointer with several targets is a conditional update
+        // of each (09-regions_18-nested_rc, list->next = node). Hiding the
+        // pair lost a real race and gave a wrong race-free proof; keep it
+        // with no extra condition (the access guards still apply).
         auto first_cond_it = available_cond_map.find(first_str);
         if(first_cond_it != available_cond_map.end())
           conds.push_back(first_cond_it->second);
-        else
-        {
-          std::cout << "\t" << first_str << " " << second_str << "(hidden, because first is dummy)\n";
-          continue;
-        }
+        // No condition recorded means the analysis could not tell when
+        // this access takes effect -- not that it never does: a store
+        // through a pointer with several targets is a conditional update
+        // of each (09-regions_18-nested_rc, list->next = node). Hiding the
+        // pair lost a real race and gave a wrong race-free proof; keep it
+        // with no extra condition (the access guards still apply).
         auto second_cond_it = available_cond_map.find(second_str);
         if(second_cond_it != available_cond_map.end())
           conds.push_back(second_cond_it->second);
-        else
-        {
-          std::cout << "\t" << first_str << " " << second_str << "(hidden, because second is dummy)\n";
-          continue;
-        }
       }
 
       // implies_exprt no_datarace(conjunction(conds), not_exprt(race_var));

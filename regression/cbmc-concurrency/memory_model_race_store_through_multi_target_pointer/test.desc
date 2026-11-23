@@ -1,0 +1,14 @@
+CORE
+main.c
+--allow-pointer-unsoundness --no-assertions --datarace --cbmc-memory-model --round-clock 3 --unwind 4 --glucose
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+goblint-regression/09-regions_18-nested_rc with 3 slots: the thread stores
+list->next through a pointer with several heap targets under mutex[i+1];
+main reads slots[j]->next under mutex[j]. The race check found no condition
+for the store and hid the pair as a dummy access: the round clock reported
+the program race-free. Round-robin finds the race.
