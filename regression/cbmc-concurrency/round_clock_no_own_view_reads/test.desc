@@ -1,0 +1,15 @@
+CORE
+main.c
+--no-assertions --datarace --own-view-reads --cbmc-memory-model --round-clock 3 --unwind 2 --glucose --verbosity 8
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^Own-view reads:
+^warning: ignoring
+--
+Own-view reads apply only under --rounds. Under --round-clock they made
+pthread-race-challenges/per-thread-array-join-counter report a false race (a
+worker write placed after main returned; 12 minutes to show, too slow for a
+test), so this checks that the renaming stays off: the statistics line must
+not appear. With --rounds the same program reports 2 own-view reads.

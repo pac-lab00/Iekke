@@ -156,8 +156,13 @@ void multi_path_symex_only_checkert::generate_equation()
   // what each thread writes after the first spawn; the second pass reads
   // from a thread's own view what only that thread writes. Gated like the
   // analyses of setup_thread_analyses.
+  // Only under --rounds. Under --round-clock the own-view renaming made
+  // per-thread-array-join-counter report a false race: a worker's write to
+  // `data` was placed after main's final read, which main reaches only once
+  // the cleaner has joined every worker. The renaming was designed with the
+  // lazy_po encoding; the memory-model encoding does not keep what it needs.
   const bool own_view_reads = options.get_bool_option("own-view-reads") &&
-                              thread_reductions();
+                              options.get_unsigned_int_option("rounds") > 0;
   symex.own_view_reads = own_view_reads;
   symex.own_view.known.clear();
   symex.own_view.active = false;
