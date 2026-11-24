@@ -1221,7 +1221,20 @@ void goto_symext::symex_datarace(std::string filename)
           second_index_to = byte_update_map[second_str].second;
         }
 
-        and_exprt overlap(greater_than_exprt(first_index_to, second_index_from), greater_than_exprt(second_index_to, first_index_from));
+        // The bounds come from byte operators (offsets of the target's
+        // signed size type: 64 bits under --64) and from defaults built as
+        // 32-bit integers; compared as they are, mixed widths never
+        // simplify, and a pair of disjoint ranges stayed a race under --64
+        // (pthread-barrier norace-*). Compare them in one type.
+        const signedbv_typet bound_type(64);
+        const auto in_bound_type = [&bound_type](const exprt &e) {
+          return typecast_exprt::conditional_cast(e, bound_type);
+        };
+        and_exprt overlap(
+          greater_than_exprt(
+            in_bound_type(first_index_to), in_bound_type(second_index_from)),
+          greater_than_exprt(
+            in_bound_type(second_index_to), in_bound_type(first_index_from)));
         simplify(overlap, ns);
 
         conds.push_back(overlap);

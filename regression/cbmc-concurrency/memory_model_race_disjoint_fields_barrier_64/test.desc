@@ -1,0 +1,13 @@
+CORE
+main.c
+--64 --no-assertions --datarace --cbmc-memory-model --round-clock 2 --unwind 2 --glucose
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+--
+The barrier test of memory_model_race_disjoint_fields_barrier at 64 bit. Byte
+offsets are then of a 64-bit type while the default bounds were 32-bit: the
+overlap test of the two ranges compared mixed widths, never simplified, and
+the disjoint fields stayed a race. The bounds are now compared in one type.
