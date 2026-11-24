@@ -1,0 +1,14 @@
+CORE
+main.c
+--no-assertions --datarace --cbmc-memory-model --round-clock 4 --unwind 3 --glucose
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+--
+pthread-barrier/norace-safe-ordered-writes. The barrier model writes the arrived
+field (bytes 2..3) inside an atomic section and reads the shared field (bytes
+6..7) outside it. The read had no byte range, so it counted as the whole object
+and the pair was reported as a race. A shared read used only through
+byte_extract at constant offsets now covers just those bytes.

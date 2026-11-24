@@ -12,6 +12,9 @@ Author: Daniel Kroening, kroening@kroening.com
 /// deadlock encodings. Moved out of symex_target_equation.cpp unchanged.
 
 #include "symex_target_equation.h"
+#include <util/pointer_offset_size.h>
+#include <set>
+#include <functional>
 #include <map>
 
 #include <iostream>
@@ -550,6 +553,76 @@ void symex_target_equationt::build_byte_update_map(std::map<std::string, std::pa
       continue;
     std::string right_str = to_symbol_expr(old).get_identifier().c_str();
     byte_update_map[right_str] = std::make_pair(index_from, index_to);
+  }
+
+  // A shared read whose value is used only through byte_extract at constant
+  // offsets touches only those bytes: `__state->shared` reads bytes 6..7 of
+  // a barrier, not the `arrived` field at 2..3 another thread updates. Record
+  // the hull of the extracted ranges, so that such a pair is not taken for a
+  // race (the pthread-barrier norace-* false alarms). A value used in any
+  // other way -- whole, or at a non-constant offset -- keeps no entry and
+  // stays the whole object, so this only drops pairs that cannot overlap.
+  std::map<irep_idt, std::pair<mp_integer, mp_integer>> extracted;
+  std::set<irep_idt> used_whole;
+  std::function<void(const exprt &)> visit = [&](const exprt &e) {
+    if(
+      (e.id() == ID_byte_extract_little_endian ||
+       e.id() == ID_byte_extract_big_endian) &&
+      to_byte_extract_expr(e).op().id() == ID_symbol)
+    {
+      const auto &be = to_byte_extract_expr(e);
+      const irep_idt &id = to_symbol_expr(be.op()).get_identifier();
+      const auto offset = numeric_cast<mp_integer>(be.offset());
+      const auto size = pointer_offset_size(be.type(), ns);
+      if(offset.has_value() && size.has_value() && *size > 0)
+      {
+        auto it = extracted.find(id);
+        if(it == extracted.end())
+          extracted.emplace(id, std::make_pair(*offset, *offset + *size));
+        else
+        {
+          it->second.first = std::min(it->second.first, *offset);
+          it->second.second = std::max(it->second.second, *offset + *size);
+        }
+        visit(be.offset());
+        return;
+      }
+    }
+    if(e.id() == ID_symbol)
+    {
+      used_whole.insert(to_symbol_expr(e).get_identifier());
+      return;
+    }
+    for(const auto &op : e.operands())
+      visit(op);
+  };
+  for(const auto &step : SSA_steps)
+  {
+    visit(step.guard);
+    visit(step.cond_expr);
+    visit(step.ssa_rhs);
+    if(step.is_assignment())
+      visit(step.ssa_full_lhs);
+    for(const auto &arg : step.io_args)
+      visit(arg);
+    for(const auto &arg : step.ssa_function_arguments)
+      visit(arg);
+  }
+  for(const auto &step : SSA_steps)
+  {
+    if(!step.is_shared_read())
+      continue;
+    const irep_idt &id = step.ssa_lhs.get_identifier();
+    const std::string id_str = id2string(id);
+    if(used_whole.count(id) != 0 || byte_update_map.count(id_str) != 0)
+      continue;
+    const auto it = extracted.find(id);
+    if(it == extracted.end())
+      continue;
+    const signedbv_typet index_type(32);
+    byte_update_map[id_str] = std::make_pair(
+      from_integer(it->second.first, index_type),
+      from_integer(it->second.second, index_type));
   }
 }
 
