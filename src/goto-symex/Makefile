@@ -16,6 +16,7 @@ SRC = auto_objects.cpp \
       lazy_po_private.cpp \
       lazy_po_rounds.cpp \
       lazy_po_symbols.cpp \
+      lazy_po_rf.cpp \
       lazy_po_symmetry.cpp \
       lazy_po_windows.cpp \
       round_bound.cpp \

@@ -67,6 +67,12 @@ void lazy_pot::create_write_constraints(
   {
     if(this->writes.count(global_variable) == 0)
       continue;
+    if(read_from_eligible(global_variable))
+    {
+      // read-from mode: no chain for this object (lazy_po_rf.cpp)
+      read_from_vars.insert(global_variable);
+      continue;
+    }
     const ssa_exprt &initial =
       this->writes.at(global_variable).front().s_it->ssa_lhs;
     const typet chain_type = narrowed_type(global_variable, initial.type());
@@ -235,6 +241,8 @@ void lazy_pot::create_read_constraints(
     // an --array-rf object answers its element reads directly; it has no
     // array value for a read to be tied to
     if(array_rf_writes.count(global_variable) != 0)
+      continue;
+    if(read_from_vars.count(global_variable) != 0)
       continue;
     const bool implication_form = read_implication;
 

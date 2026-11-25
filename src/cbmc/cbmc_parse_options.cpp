@@ -271,6 +271,12 @@ void cbmc_parse_optionst::get_command_line_options(optionst &options)
     options.set_option("por", true);
   }
 
+  // --rr-read-from: reads of the round-robin encoding choose the write they
+  // read from instead of the per-round chain (lazy_po_rf.cpp); same switch
+  // as LAZYPO_READ_FROM=1
+  if(cmdline.isset("rr-read-from"))
+    setenv("LAZYPO_READ_FROM", "1", 1);
+
   // --round-clock: see the clock comment in partial_order_concurrency.h.
   // Only CBMC's SC partial-order encoding (--cbmc-memory-model, no --rounds)
   // reads it.
