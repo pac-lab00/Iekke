@@ -276,6 +276,10 @@ void cbmc_parse_optionst::get_command_line_options(optionst &options)
   // as LAZYPO_READ_FROM=1
   if(cmdline.isset("rr-read-from"))
     setenv("LAZYPO_READ_FROM", "1", 1);
+  // --index-chain-rf: with --index-chain, read-from flags tied to the index
+  // (lazy_po_base.cpp, create_read_constraints)
+  if(cmdline.isset("index-chain-rf"))
+    setenv("LAZYPO_INDEX_RF", "1", 1);
 
   // --round-clock: see the clock comment in partial_order_concurrency.h.
   // Only CBMC's SC partial-order encoding (--cbmc-memory-model, no --rounds)

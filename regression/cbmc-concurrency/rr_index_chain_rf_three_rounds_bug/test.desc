@@ -1,0 +1,12 @@
+CORE
+main.c
+--rounds 3 --no-por --index-chain --index-chain-rf --glucose --verbosity 8
+^index chain: [1-9][0-9]* of
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+Read-from flags tied to the index chain: the bug needs three rounds and must
+be found at 3, as with the value chain and the plain index chain.
