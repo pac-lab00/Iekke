@@ -20,6 +20,11 @@ public:
   /// LAZYPO_CHECK_AFTER=K with --round-clock: see check_after_rounds
   void check_after_rounds(symex_target_equationt &equation);
 
+  /// --clock-por-rf: the paper's RC/WC-AS/WC-PS rules on round clocks
+  void clock_canonical_rf(
+    symex_target_equationt &equation,
+    message_handlert &message_handler);
+
   /// --clock-por with --round-clock: earliest-round representatives
   void clock_partial_order_reduction(
     symex_target_equationt &equation,

@@ -41,6 +41,8 @@ operator()(symex_target_equationt &equation, message_handlert &message_handler)
 
   clock_partial_order_reduction(equation, message_handler);
 
+  clock_canonical_rf(equation, message_handler);
+
   // std::cout << "see the equation!\n";
   // equation.output(std::cout);
   // std::cout << "finish seeing!\n";
@@ -129,6 +131,166 @@ void memory_model_sct::clock_partial_order_reduction(
   messaget log{message_handler};
   log.statistics() << "clock POR: " << constrained << " events constrained"
                    << messaget::eom;
+}
+
+void memory_model_sct::clock_canonical_rf(
+  symex_target_equationt &equation,
+  message_handlert &message_handler)
+{
+  // --clock-por-rf: the canonicality rules of the paper (RC, WC-AS, WC-PS,
+  // observable-coherence classes (M, oco)) on round clocks, with singleton
+  // blocks. Let e be an event of thread t in round r, p the event before it
+  // in its thread, in an earlier round: e is delayed past its thread's turn
+  // in round r-1. rho = everything up to that turn, the gap = everything
+  // after it and before e: threads above t in round r-1, below t in round r.
+  // The delay is kept only if moving e to its turn in r-1 would change
+  // (M, oco):
+  //   RC   e is a read: its source write is in the gap;
+  //   AS   e is a write to x: a read of x in the gap reads from a write in
+  //        rho (e would come between them);
+  //   PS   e is a write to x: a write u to x is in the gap and u or e is
+  //        observed by a read outside its atomic section.
+  // Same limits as --clock-por: p and e with the same guard, neither in an
+  // atomic section, e not a spawn, off under --datarace (read-from classes
+  // do not preserve races, see block_can_race).
+  if(!clock_por_rf || round_clock == 0 || enable_datarace)
+    return;
+
+  per_thread_mapt per_thread_map;
+  build_per_thread_map(equation, per_thread_map);
+  const exprt one = from_integer(1, clock_type);
+
+  // observed(w): some read outside w's atomic section reads from w
+  std::map<event_it, exprt> observed;
+  const auto obs = [&](event_it w) -> exprt {
+    auto it = observed.find(w);
+    if(it != observed.end())
+      return it->second;
+    exprt::operandst ops;
+    const auto rec = address_map.find(address(w));
+    if(rec != address_map.end())
+      for(const event_it &rd : rec->second.reads)
+      {
+        if(w->atomic_section_id != 0 && rd->atomic_section_id == w->atomic_section_id)
+          continue;
+        const auto c = choice_symbols.find({rd, w});
+        if(c != choice_symbols.end())
+          ops.push_back(c->second);
+      }
+    exprt o = disjunction(ops);
+    if(ops.size() > 1)
+    {
+      const symbol_exprt s = nondet_bool_symbol("observed");
+      add_constraint(equation, equal_exprt(s, o), "clock-por-rf", w->source);
+      o = s;
+    }
+    return observed.emplace(w, o).first->second;
+  };
+
+  std::size_t constrained = 0, capped = 0;
+  for(const auto &thread : per_thread_map)
+  {
+    event_it previous = equation.SSA_steps.end();
+    for(const event_it &e : thread.second)
+    {
+      if(e->is_memory_barrier())
+        continue;
+      const event_it p = previous;
+      previous = e;
+      if(
+        p == equation.SSA_steps.end() || e->is_spawn() ||
+        p->guard != e->guard || e->atomic_section_id != 0 ||
+        p->atomic_section_id != 0)
+      {
+        continue;
+      }
+      const auto rec = address_map.find(address(e));
+      if(rec == address_map.end())
+        continue;
+      const unsigned t = e->source.thread_nr;
+      const exprt ce = clock(e, AX_PROPAGATION);
+      const exprt ce_1 = minus_exprt(ce, one);
+      // f (another thread) lies in the gap / in rho, given clock(e) >= 1
+      const auto in_gap = [&](event_it f) -> exprt {
+        const exprt cf = clock(f, AX_PROPAGATION);
+        return f->source.thread_nr > t ? exprt(equal_exprt(cf, ce_1))
+                                       : exprt(equal_exprt(cf, ce));
+      };
+      const auto in_rho = [&](event_it f) -> exprt {
+        if(f->source.thread_nr == t)
+          return numbering.at(f) < numbering.at(e) ? exprt(true_exprt{})
+                                                    : exprt(false_exprt{});
+        const exprt cf = clock(f, AX_PROPAGATION);
+        exprt before_turn = binary_relation_exprt(cf, ID_lt, ce_1);
+        if(f->source.thread_nr < t)
+          return or_exprt(before_turn, equal_exprt(cf, ce_1));
+        return before_turn;
+      };
+
+      exprt::operandst why;
+      if(e->is_shared_read())
+      {
+        for(const event_it &w : rec->second.writes) // RC
+        {
+          if(w->source.thread_nr == t)
+            continue;
+          const auto c = choice_symbols.find({e, w});
+          if(c != choice_symbols.end())
+            why.push_back(and_exprt(c->second, in_gap(w)));
+        }
+      }
+      else
+      {
+        const auto &reads = rec->second.reads;
+        const auto &writes = rec->second.writes;
+        if(reads.size() * writes.size() > 4096)
+        {
+          ++capped; // too large to encode: no constraint, no pruning
+          continue;
+        }
+        for(const event_it &rd : reads) // AS
+        {
+          if(rd->source.thread_nr == t)
+            continue;
+          exprt::operandst from_rho;
+          for(const event_it &w2 : writes)
+          {
+            if(w2 == e)
+              continue;
+            const auto c = choice_symbols.find({rd, w2});
+            if(c != choice_symbols.end())
+              from_rho.push_back(and_exprt(c->second, in_rho(w2)));
+          }
+          if(!from_rho.empty())
+            why.push_back(
+              and_exprt(rd->guard, in_gap(rd), disjunction(from_rho)));
+        }
+        const exprt obs_e = obs(e);
+        for(const event_it &u : writes) // PS
+        {
+          if(u == e || u->source.thread_nr == t)
+            continue;
+          why.push_back(
+            and_exprt(u->guard, in_gap(u), or_exprt(obs(u), obs_e)));
+        }
+      }
+
+      add_constraint(
+        equation,
+        implies_exprt(
+          and_exprt(
+            e->guard,
+            binary_relation_exprt(clock(p, AX_PROPAGATION), ID_lt, ce)),
+          disjunction(why)),
+        "clock-por-rf",
+        e->source);
+      ++constrained;
+    }
+  }
+  messaget log{message_handler};
+  log.statistics() << "clock POR (rf classes): " << constrained
+                   << " events constrained, " << capped
+                   << " left free (too many accesses)" << messaget::eom;
 }
 
 void memory_model_sct::check_after_rounds(symex_target_equationt &equation)

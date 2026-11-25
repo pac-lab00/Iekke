@@ -301,6 +301,8 @@ void cbmc_parse_optionst::get_command_line_options(optionst &options)
     options.set_option("round-clock", value);
     if(cmdline.isset("clock-por"))
       options.set_option("clock-por", true);
+    if(cmdline.isset("clock-por-rf"))
+      options.set_option("clock-por-rf", true);
   }
 
   // Give an array allocated with a non-constant number of elements n a

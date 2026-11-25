@@ -109,6 +109,10 @@ public:
   /// (memory_model_sct::clock_partial_order_reduction)
   bool clock_por = false;
 
+  /// --clock-por-rf: the paper's canonicality rules (RC, WC-AS, WC-PS) on
+  /// round clocks (memory_model_sct::clock_canonical_rf)
+  bool clock_por_rf = false;
+
 protected:
   /// Strict order of two events, as their positions in the total order a
   /// model describes: clock(e1) < clock(e2), or, under --round-clock, e1
