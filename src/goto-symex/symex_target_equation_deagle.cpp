@@ -864,22 +864,28 @@ void symex_target_equationt::build_datarace(const namespacet& ns, bool filter)
   per_loc_per_thread_mapt per_loc_per_thread_map;
 
   // build per_loc_per_thread_map
-  bool atomic = false;
   for(event_it e_it=SSA_steps.begin(); e_it!=SSA_steps.end(); e_it++)
   {
-    if(e_it->is_atomic_begin())
-    {
-      atomic = true;
-      continue;
-    }
-    if(e_it->is_atomic_end())
-    {
-      atomic = false;
-      continue;
-    }
-
     if(e_it->is_shared_read() || e_it->is_shared_write())
     {
+      // Only the program's own atomic sections exclude a race. Symex wraps
+      // every store to a non-split array in a section of its own
+      // (symex_assign.cpp, monolithic_store), atomic for values only; scanning
+      // atomic_begin/atomic_end counted those too, and two such stores --
+      // every array write-write race -- were never paired (a[3] = 1 in one
+      // thread, a[3] = 2 in another: no race reported).
+      const bool atomic = e_it->in_program_atomic_section();
+      // The read a store section makes of the array's old value is not an
+      // access of the program: `a[i] = v` reads nothing from a. Paired, it
+      // raced with every store of another thread to any element (a[I] = 1
+      // against a[J] = 2 with I != J reported a race). The program's own
+      // reads, as the a[i] of a[i] = a[i] + 1, stay outside the section.
+      if(
+        e_it->is_shared_read() && e_it->atomic_section_id != 0 &&
+        !atomic)
+      {
+        continue;
+      }
       auto e_str = id2string(e_it->ssa_lhs.get_identifier());
       auto e_str_prefix = get_addr(e_str);
 

@@ -1,0 +1,15 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --no-assertions --datarace --unwind 3
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+Two threads store to a[3] of a 200-element array (not split into scalars).
+Symex puts each such store in an atomic section of its own, atomic for values
+only; the memory-model race pairs scanned atomic_begin/atomic_end and took
+both stores as atomic, so the pair was never built and the race never
+reported (every build before the fix: VERIFICATION SUCCESSFUL). Round-robin
+finds it.

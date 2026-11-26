@@ -1,0 +1,11 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --no-assertions --datarace --unwind 3
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+A thread and main store to a[3] after the spawn: the same missing pair as
+memory_model_race_array_store_store (SUCCESSFUL before the fix).
