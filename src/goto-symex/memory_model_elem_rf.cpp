@@ -16,6 +16,7 @@ Module: Memory model for partial order concurrency
 #include <functional>
 #include <map>
 #include <set>
+#include <utility>
 
 /// An array object of the program (`a`, `memory`), a write `a#4 = with(a#3, i,
 /// v)` and a read `a#5` used as `a#5[j]`. CBMC's memory model makes the read
@@ -202,7 +203,20 @@ void memory_model_sct::element_read_from(
     const typet &element_type = to_array_type(writes.front()->ssa_lhs.type()).element_type();
     std::map<std::pair<irep_idt, exprt>, symbol_exprt> element_value;
     std::vector<std::tuple<event_it, exprt, symbol_exprt>> element_reads;
+    // Whether a read version occurs in e, searched without unsharing: taking
+    // operands() of a non-const expression copies every shared subtree, and
+    // walking all steps that way ran out of 10 GB on barrier_3t.
+    std::function<bool(const exprt &)> mentions = [&](const exprt &e) {
+      if(is_read_version(e))
+        return true;
+      for(const auto &op : e.operands())
+        if(mentions(op))
+          return true;
+      return false;
+    };
     std::function<void(exprt &)> substitute = [&](exprt &e) {
+      if(!mentions(std::as_const(e)))
+        return;
       for(auto &op : e.operands())
         substitute(op);
       if(e.id() == ID_index && is_read_version(to_index_expr(e).array()))
