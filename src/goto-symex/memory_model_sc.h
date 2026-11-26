@@ -31,6 +31,12 @@ public:
     symex_target_equationt &equation,
     message_handlert &message_handler);
 
+  /// --hybrid-array-rf with a Deagle solver: one virtual address per element
+  /// read (memory_model_cells.cpp)
+  void virtual_cells(
+    symex_target_equationt &equation,
+    message_handlert &message_handler);
+
   /// --hybrid-round-values with --round-clock: one value per (round, thread)
   /// slot for objects read and written often (memory_model_round_values.cpp)
   void round_values(

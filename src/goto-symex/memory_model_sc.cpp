@@ -23,6 +23,9 @@ operator()(symex_target_equationt &equation, message_handlert &message_handler)
   messaget log{message_handler};
   log.statistics() << "Adding SC constraints" << messaget::eom;
 
+  if(hybrid_array_rf && use_deagle)
+    virtual_cells(equation, message_handler);
+
   build_event_lists(equation, message_handler);
   build_clock_type();
 
@@ -705,10 +708,13 @@ void memory_model_sct::from_read(symex_target_equationt &equation)
                 fr);
           }
 
+          // LAZYPO_NO_FROM_READ (measurement only, unsound): count the
+          // constraints but do not add them, to measure their share
           if(cond.is_not_nil())
           {
-            add_constraint(equation,
-              cond, "fr", r->source);
+            if(getenv("LAZYPO_NO_FROM_READ") == nullptr)
+              add_constraint(equation,
+                cond, "fr", r->source);
             ++fr_count;
           }
         }

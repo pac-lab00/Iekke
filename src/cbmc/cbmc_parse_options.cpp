@@ -313,11 +313,14 @@ void cbmc_parse_optionst::get_command_line_options(optionst &options)
       options.set_option("clock-por", true);
     if(cmdline.isset("clock-por-rf"))
       options.set_option("clock-por-rf", true);
-    if(cmdline.isset("hybrid-array-rf"))
-      options.set_option("hybrid-array-rf", true);
     if(cmdline.isset("hybrid-round-values"))
       options.set_option("hybrid-round-values", true);
   }
+
+  // element-wise arrays: under --round-clock (element_read_from) or with a
+  // Deagle ordering solver (virtual_cells)
+  if(cmdline.isset("hybrid-array-rf"))
+    options.set_option("hybrid-array-rf", true);
 
   // Give an array allocated with a non-constant number of elements n a
   // constant number K, under the condition n <= K, cut like an unwinding
