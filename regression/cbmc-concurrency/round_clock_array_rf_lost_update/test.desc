@@ -1,0 +1,12 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --hybrid-array-rf --verbosity 8
+^Element read-from: a, [1-9][0-9]* element reads
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+Two unlocked a[J] = a[J] + 1 lose an update. The element read must be able
+to see the initial value after the other thread's read but before its write.

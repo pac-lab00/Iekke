@@ -28,6 +28,9 @@ operator()(symex_target_equationt &equation, message_handlert &message_handler)
   if(enable_datarace)
     data_race(equation);
 
+  if(hybrid_array_rf && round_clock > 0 && !use_deagle)
+    element_read_from(equation, message_handler);
+
   read_from(equation);
 
   write_serialization_external(equation);

@@ -113,6 +113,10 @@ public:
   /// round clocks (memory_model_sct::clock_canonical_rf)
   bool clock_por_rf = false;
 
+  /// --hybrid-array-rf: element reads of arrays answered by the latest write
+  /// to the element (memory_model_sct::element_read_from)
+  bool hybrid_array_rf = false;
+
 protected:
   /// Strict order of two events, as their positions in the total order a
   /// model describes: clock(e1) < clock(e2), or, under --round-clock, e1

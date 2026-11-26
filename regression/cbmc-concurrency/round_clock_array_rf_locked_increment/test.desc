@@ -1,0 +1,12 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --hybrid-array-rf --verbosity 8
+^Element read-from: a, [1-9][0-9]* element reads
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+--
+The same increment under a lock: the element read must see the latest write
+to its element, so the result is 2.

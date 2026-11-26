@@ -76,6 +76,9 @@ protected:
   typedef std::map<std::pair<event_it, event_it>, symbol_exprt> choice_symbolst;
   choice_symbolst choice_symbols;
 
+  /// addresses whose reads element_read_from answers: read_from skips them
+  std::set<irep_idt> elementwise_addresses;
+
   /// For each read `r` from every address we collect the choice symbols `S`
   ///   via \ref register_read_from_choice_symbol (for potential read-write
   ///   pairs) and add a constraint r.guard => \/S.

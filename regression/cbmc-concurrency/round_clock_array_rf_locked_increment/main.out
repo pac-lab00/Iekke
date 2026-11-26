@@ -1,0 +1,63 @@
+Iëkke version 2.0 (based on Deagle 4.1.0) 64-bit x86_64 linux
+which contains:
+CBMC version 5.67.0 (deb0271a-dirty) 64-bit x86_64 linux
+Parsing main.c
+Converting
+Type-checking main
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+file <builtin-library-__spawned_thread> line 26 function __spawned_thread: replacing function pointer by 1 possible targets
+Generic Property Instrumentation
+Running with 8 object bits, 24 offset bits (default)
+Starting Bounded Model Checking
+**** WARNING: no body for function __CPROVER_run_thread_key_dtors
+points-to sets of shared pointers converged after 1 seeded symex pass(es)
+Unwinding successfully
+BDD prune: removed 0 shared accesses with a contradictory guard in 0.00014635s
+Start removing dummy accesses: 302 steps before removal
+main::1::h1!0@1#3 is dummy and removed
+main::1::h2!0@1#3 is dummy and removed
+J#4 is dummy and removed
+J#7 is dummy and removed
+298 steps after removal
+Runtime Symex: 0.0117222s
+no --rounds given for a concurrent program: falling back to the memory-model encoding, which is known to report violations on race-free programs in this build. Pass --rounds N (e.g. 3) for the round-robin encoding this tool is validated with.
+Round clock: 3 rounds (given)
+Adding SC constraints
+Shared __CPROVER_threads_exited: 4R/3W
+Shared __CPROVER_next_thread_id: 3R/3W
+Shared __CPROVER_thread_return_values: 2R/3W
+Shared a: 5R/3W
+Shared J: 5R/2W
+Shared m: 4R/7W
+Shared main::1::h1!0@1: 1R/2W
+Shared main::1::h2!0@1: 1R/2W
+Element read-from: __CPROVER_threads_exited, 2 element reads, 3 writes
+Element read-from: __CPROVER_thread_return_values, 0 element reads, 3 writes
+Element read-from: a, 3 element reads, 3 writes
+size of program expression: 685 steps
+no slicing due to threads
+Generated 1 VCC(s), 1 remaining after simplification
+Runtime Postprocess Equation: 0.00875524s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.00943566s
+Running propositional reduction
+Post-processing
+Runtime Post-process: 0.00124902s
+Solving with MiniSAT 2.2.1 with simplifier
+10649 variables, 34658 clauses
+Solver finishes with 304 conflicts, 4241 decisions, and 322494 propagations.
+SAT checker: instance is UNSATISFIABLE
+Runtime Solver: 0.010981s
+Runtime decision procedure: 0.0206652s
+
+** Results:
+main.c function main
+[main.assertion.1] line 7 s11: SUCCESS
+
+** 0 of 1 failed (1 iterations)
+VERIFICATION SUCCESSFUL
+EXIT=0
+SIGNAL=0

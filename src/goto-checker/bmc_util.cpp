@@ -742,6 +742,7 @@ void postprocess_equation(
       round_clock_rounds() = memory_model->round_clock;
       memory_model->clock_por = options.get_bool_option("clock-por");
       memory_model->clock_por_rf = options.get_bool_option("clock-por-rf");
+      memory_model->hybrid_array_rf = options.get_bool_option("hybrid-array-rf");
 
       // __SZH_ADD_BEGIN__
       if(options.get_bool_option("deagle-closure"))

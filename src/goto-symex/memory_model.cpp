@@ -50,6 +50,8 @@ void memory_model_baset::read_from(symex_target_equationt &equation)
 
   for(const auto &address : address_map)
   {
+    if(elementwise_addresses.count(address.first) != 0)
+      continue;
     std::map<event_it, exprt::operandst> lock_w2unlock_rf;
     std::map<event_it, exprt::operandst> lock_w2lock_rf;
     std::set<event_it> lock_w;
