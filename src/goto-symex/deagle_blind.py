@@ -780,7 +780,7 @@ ROUNDS_PROOF_FLAGS = "--rounds 1 --infer-rounds --max-rounds 64 --por "
 # (+2 for data races), so it still covers every schedule; the run keeps
 # CBMC's clock when the bound reaches its cap. Smaller formulas, same
 # verdicts on the measured tasks. Off: not part of a shipped configuration.
-ROUND_CLOCK_IN_PROOF = False
+ROUND_CLOCK_IN_PROOF = True
 MEMORY_MODEL_PROOF_FLAGS = ("--cbmc-memory-model "
                             + ("--round-clock auto " if ROUND_CLOCK_IN_PROOF
                                else ""))
@@ -916,7 +916,7 @@ def prove(mode):
                 if not raise_loops(raised, cut):
                     return
                 continue
-            extra = "--rounds %d --no-por " % rounds
+            extra = "--cbmc-memory-model --round-clock %d " % rounds
             # the bug search showed the same unwinding race-free up to K
             # rounds: pairs whose later access runs within K are not checked
             if (unwind == "--unwind %d " % PROOF_UNWIND_START
