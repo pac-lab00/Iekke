@@ -10,6 +10,7 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 /// Memory model for partial order concurrency
 
 #include "memory_model.h"
+#include <cstdlib>
 #include <iostream>
 
 #include <util/arith_tools.h>
@@ -42,6 +43,18 @@ bool memory_model_baset::po(event_it e1, event_it e2)
   }
 }
 
+bool rf_prune_enabled()
+{
+  static const bool on = getenv("LAZYPO_RF_PRUNE") != nullptr;
+  return on;
+}
+
+memory_model_baset::rf_statst &memory_model_baset::rf_stats()
+{
+  static rf_statst stats;
+  return stats;
+}
+
 void memory_model_baset::read_from(symex_target_equationt &equation)
 {
   // We iterate over all the reads, and
@@ -52,7 +65,8 @@ void memory_model_baset::read_from(symex_target_equationt &equation)
   {
     if(
       elementwise_addresses.count(address.first) != 0 ||
-      round_value_addresses.count(address.first) != 0)
+      round_value_addresses.count(address.first) != 0 ||
+      rf_tree_addresses.count(address.first) != 0)
       continue;
     std::map<event_it, exprt::operandst> lock_w2unlock_rf;
     std::map<event_it, exprt::operandst> lock_w2lock_rf;
@@ -63,12 +77,64 @@ void memory_model_baset::read_from(symex_target_equationt &equation)
       exprt::operandst rf_choice_symbols;
       rf_choice_symbols.reserve(address.second.writes.size());
 
+      // LAZYPO_RF_PRUNE: a write w of the read's thread before a write s of
+      // the same thread that comes before the read and certainly happens when
+      // the read does (s's guard conjuncts are among the read's) is never
+      // the latest write the read sees: s is later in SC order. Exact.
+      const event_it *superseding = nullptr;
+      if(rf_prune_enabled())
+      {
+        const auto conjuncts = [](const exprt &g) {
+          std::set<exprt> c;
+          std::vector<const exprt *> todo{&g};
+          while(!todo.empty())
+          {
+            const exprt *e = todo.back();
+            todo.pop_back();
+            if(e->id() == ID_and)
+              for(const auto &op : e->operands())
+                todo.push_back(&op);
+            else if(!e->is_true())
+              c.insert(*e);
+          }
+          return c;
+        };
+        const std::set<exprt> read_guard = conjuncts(read_event->guard);
+        for(const auto &w : address.second.writes)
+        {
+          if(
+            w->source.thread_nr != read_event->source.thread_nr ||
+            !po(w, read_event))
+            continue;
+          if(superseding != nullptr && !po(*superseding, w))
+            continue;
+          bool certain = true;
+          for(const auto &c : conjuncts(w->guard))
+            if(read_guard.count(c) == 0)
+            {
+              certain = false;
+              break;
+            }
+          if(certain)
+            superseding = &w;
+        }
+      }
+
       // this is quadratic in #events per address
       for(const auto &write_event : address.second.writes)
       {
         // rf cannot contradict program order
         if(assume_local_consistency && po(read_event, write_event))
           continue;
+        ++rf_stats().candidates;
+        if(
+          superseding != nullptr &&
+          write_event->source.thread_nr == read_event->source.thread_nr &&
+          po(write_event, *superseding))
+        {
+          ++rf_stats().pruned;
+          continue;
+        }
 
         rf_choice_symbols.push_back(register_read_from_choice_symbol(
           read_event, write_event, equation));
@@ -132,6 +198,10 @@ void memory_model_baset::read_from(symex_target_equationt &equation)
     }
     // __WP_ADD_END__ for deadlock
   }
+  // LAZYPO_RF_STATS: read-from candidates and how many the pruning removed
+  if(getenv("LAZYPO_RF_STATS") != nullptr)
+    std::cout << "Read-from candidates: " << rf_stats().candidates
+              << ", pruned " << rf_stats().pruned << "\n";
 }
 
 symbol_exprt memory_model_baset::register_read_from_choice_symbol(

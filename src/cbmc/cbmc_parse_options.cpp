@@ -315,6 +315,8 @@ void cbmc_parse_optionst::get_command_line_options(optionst &options)
       options.set_option("clock-por-rf", true);
     if(cmdline.isset("hybrid-round-values"))
       options.set_option("hybrid-round-values", true);
+    if(cmdline.isset("hybrid-rf-tree"))
+      options.set_option("hybrid-rf-tree", true);
   }
 
   // element-wise arrays: under --round-clock (element_read_from) or with a

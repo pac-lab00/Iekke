@@ -745,6 +745,7 @@ void postprocess_equation(
       memory_model->hybrid_array_rf = options.get_bool_option("hybrid-array-rf");
       memory_model->hybrid_round_values =
         options.get_bool_option("hybrid-round-values");
+      memory_model->hybrid_rf_tree = options.get_bool_option("hybrid-rf-tree");
 
       // __SZH_ADD_BEGIN__
       if(options.get_bool_option("deagle-closure"))

@@ -37,6 +37,12 @@ public:
     symex_target_equationt &equation,
     message_handlert &message_handler);
 
+  /// --hybrid-rf-tree with --round-clock: the latest write before a read in
+  /// two levels, per thread then across threads (memory_model_rf_tree.cpp)
+  void rf_tree(
+    symex_target_equationt &equation,
+    message_handlert &message_handler);
+
   /// --hybrid-round-values with --round-clock: one value per (round, thread)
   /// slot for objects read and written often (memory_model_round_values.cpp)
   void round_values(

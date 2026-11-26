@@ -14,6 +14,8 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 
 #include "partial_order_concurrency.h"
 
+bool rf_prune_enabled();
+
 class memory_model_baset : public partial_order_concurrencyt
 {
 public:
@@ -73,6 +75,13 @@ protected:
 
   // This gives us the choice symbol for an R-W pair;
   // built by the method below.
+  struct rf_statst
+  {
+    std::size_t candidates = 0;
+    std::size_t pruned = 0;
+  };
+  static rf_statst &rf_stats();
+
   typedef std::map<std::pair<event_it, event_it>, symbol_exprt> choice_symbolst;
   choice_symbolst choice_symbols;
 
@@ -82,6 +91,10 @@ protected:
   /// addresses whose reads round_values answers: read_from and the write
   /// serialisation skip them
   std::set<irep_idt> round_value_addresses;
+
+  /// addresses whose reads rf_tree answers: read_from and the write
+  /// serialisation skip them
+  std::set<irep_idt> rf_tree_addresses;
 
   /// For each read `r` from every address we collect the choice symbols `S`
   ///   via \ref register_read_from_choice_symbol (for potential read-write

@@ -36,6 +36,8 @@ operator()(symex_target_equationt &equation, message_handlert &message_handler)
     element_read_from(equation, message_handler);
   if(hybrid_round_values && round_clock > 0 && !use_deagle)
     round_values(equation, message_handler);
+  if(hybrid_rf_tree && round_clock > 0 && !use_deagle)
+    rf_tree(equation, message_handler);
 
   read_from(equation);
 
@@ -512,8 +514,10 @@ void memory_model_sct::write_serialization_external(
   {
     const a_rect &a_rec=a_it->second;
 
-    // round_values orders these writes by their round clocks already
-    if(round_value_addresses.count(a_it->first) != 0)
+    // round_values and rf_tree order these writes by their round clocks
+    if(
+      round_value_addresses.count(a_it->first) != 0 ||
+      rf_tree_addresses.count(a_it->first) != 0)
       continue;
 
     // This is quadratic in the number of writes

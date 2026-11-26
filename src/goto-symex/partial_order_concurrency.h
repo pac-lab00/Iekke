@@ -121,6 +121,10 @@ public:
   /// reads and writes (memory_model_sct::round_values)
   bool hybrid_round_values = false;
 
+  /// --hybrid-rf-tree: reads answered by the latest write, per thread then
+  /// across threads (memory_model_sct::rf_tree)
+  bool hybrid_rf_tree = false;
+
 protected:
   /// Strict order of two events, as their positions in the total order a
   /// model describes: clock(e1) < clock(e2), or, under --round-clock, e1

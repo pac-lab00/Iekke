@@ -26,6 +26,7 @@ SRC = auto_objects.cpp \
       memory_model_elem_rf.cpp \
       memory_model_round_values.cpp \
       memory_model_cells.cpp \
+      memory_model_rf_tree.cpp \
       memory_model_tso.cpp \
       memory_model_general.cpp \
       memory_model_general_cutter.cpp \
