@@ -79,6 +79,10 @@ protected:
   /// addresses whose reads element_read_from answers: read_from skips them
   std::set<irep_idt> elementwise_addresses;
 
+  /// addresses whose reads round_values answers: read_from and the write
+  /// serialisation skip them
+  std::set<irep_idt> round_value_addresses;
+
   /// For each read `r` from every address we collect the choice symbols `S`
   ///   via \ref register_read_from_choice_symbol (for potential read-write
   ///   pairs) and add a constraint r.guard => \/S.

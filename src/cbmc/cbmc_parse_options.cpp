@@ -315,6 +315,8 @@ void cbmc_parse_optionst::get_command_line_options(optionst &options)
       options.set_option("clock-por-rf", true);
     if(cmdline.isset("hybrid-array-rf"))
       options.set_option("hybrid-array-rf", true);
+    if(cmdline.isset("hybrid-round-values"))
+      options.set_option("hybrid-round-values", true);
   }
 
   // Give an array allocated with a non-constant number of elements n a

@@ -1,0 +1,12 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 4 --hybrid-round-values --unwind 3 --verbosity 8
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+Each thread checks the other's flag before setting its own: both enter.
+Run in tests with LAZYPO_ROUND_VALUES_ALL=1 too, which gives every scalar
+per-round values (checked by hand: FAILED, as round-robin and the hybrid).

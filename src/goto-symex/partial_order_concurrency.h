@@ -117,6 +117,10 @@ public:
   /// to the element (memory_model_sct::element_read_from)
   bool hybrid_array_rf = false;
 
+  /// --hybrid-round-values: per-(round, thread) values for objects with many
+  /// reads and writes (memory_model_sct::round_values)
+  bool hybrid_round_values = false;
+
 protected:
   /// Strict order of two events, as their positions in the total order a
   /// model describes: clock(e1) < clock(e2), or, under --round-clock, e1

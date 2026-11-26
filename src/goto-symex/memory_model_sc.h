@@ -31,6 +31,12 @@ public:
     symex_target_equationt &equation,
     message_handlert &message_handler);
 
+  /// --hybrid-round-values with --round-clock: one value per (round, thread)
+  /// slot for objects read and written often (memory_model_round_values.cpp)
+  void round_values(
+    symex_target_equationt &equation,
+    message_handlert &message_handler);
+
   /// --clock-por with --round-clock: earliest-round representatives
   void clock_partial_order_reduction(
     symex_target_equationt &equation,

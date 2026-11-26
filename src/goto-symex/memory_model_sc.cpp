@@ -13,6 +13,7 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 
 #include <util/arith_tools.h>
 #include <util/std_expr.h>
+#include <cstdlib>
 #include <iostream>
 #include <map>
 
@@ -30,6 +31,8 @@ operator()(symex_target_equationt &equation, message_handlert &message_handler)
 
   if(hybrid_array_rf && round_clock > 0 && !use_deagle)
     element_read_from(equation, message_handler);
+  if(hybrid_round_values && round_clock > 0 && !use_deagle)
+    round_values(equation, message_handler);
 
   read_from(equation);
 
@@ -506,6 +509,10 @@ void memory_model_sct::write_serialization_external(
   {
     const a_rect &a_rec=a_it->second;
 
+    // round_values orders these writes by their round clocks already
+    if(round_value_addresses.count(a_it->first) != 0)
+      continue;
+
     // This is quadratic in the number of writes
     // per address. Perhaps some better encoding
     // based on 'places'?
@@ -627,6 +634,7 @@ void memory_model_sct::from_read(symex_target_equationt &equation)
       a_it++)
   {
     const a_rect &a_rec=a_it->second;
+    std::size_t fr_count = 0;
 
     // This is quadratic in the number of writes per address.
     for(event_listt::const_iterator
@@ -698,10 +706,18 @@ void memory_model_sct::from_read(symex_target_equationt &equation)
           }
 
           if(cond.is_not_nil())
+          {
             add_constraint(equation,
               cond, "fr", r->source);
+            ++fr_count;
+          }
         }
       }
     }
+    // LAZYPO_FR_STATS: the number of from-read constraints per object
+    if(getenv("LAZYPO_FR_STATS") != nullptr)
+      std::cout << "From-read " << a_it->first << ": " << a_rec.reads.size()
+                << "R/" << a_rec.writes.size() << "W, " << fr_count
+                << " constraints\n";
   }
 }
