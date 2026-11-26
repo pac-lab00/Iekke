@@ -1,0 +1,14 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --no-assertions --datarace --unwind 3
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+--
+Stores to a[I] and a[J] with I != J do not race. Once the store pairs were
+built, the read each store section makes of the array's old value was paired
+too, with no index condition, and raced with the other thread's store to any
+element (FAILED with only the first half of the fix). That read is not an
+access of the program and is left out of the pairs.
