@@ -1,0 +1,11 @@
+CORE
+main.c
+--cbmc-memory-model --deagle-segment --hybrid-array-rf --no-assertions --datarace --unwind 2 --unwindset create_fresh_int_array.0:4 --allow-pointer-unsoundness
+^SIGNAL=0$
+--
+^Virtual cells: 
+^\[nodatarace\.assertion\.[0-9]*\] .*: FAILURE$
+--
+parallel-parallel-sum-2.wvr (sv-benchmarks, race-free): with virtual cells the Deagle
+segment solver reported races between the virtual events of a read and a store.
+Virtual cells are off under --datarace (Deagle's array races are unreliable anyway).

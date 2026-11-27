@@ -23,7 +23,12 @@ operator()(symex_target_equationt &equation, message_handlert &message_handler)
   messaget log{message_handler};
   log.statistics() << "Adding SC constraints" << messaget::eom;
 
-  if(hybrid_array_rf && use_deagle)
+  // Not with --datarace: the Deagle solvers' race propagation reads the
+  // virtual events as accesses of their own and reported races on race-free
+  // programs (parallel-parallel-sum-2.wvr: a race between the virtual cells
+  // of a read and a store); Deagle's array races are not reliable anyway
+  // (they miss write-write races). Data races keep the plain encoding.
+  if(hybrid_array_rf && use_deagle && !enable_datarace)
     virtual_cells(equation, message_handler);
 
   build_event_lists(equation, message_handler);
