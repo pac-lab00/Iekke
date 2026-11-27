@@ -56,6 +56,12 @@ public:
     event_it y,
     const event_listt &shared_events);
   exprt array_find_index(symex_target_equationt &equation, event_it event);
+  /// race slots: "thread u has an event in round k", per (k, u)
+  std::map<std::pair<std::size_t, unsigned>, symbol_exprt> slot_occupied;
+  /// race slots: per (event, after?), whether the nearest event of its
+  /// thread that happens after (before) it exists, and its clock
+  std::map<std::pair<const void *, bool>, std::pair<symbol_exprt, symbol_exprt>>
+    race_neighbour;
   // __SZH_ADD_END__
 
   // __WP_ADD_BEGIN__

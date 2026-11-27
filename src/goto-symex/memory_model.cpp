@@ -10,10 +10,12 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 /// Memory model for partial order concurrency
 
 #include "memory_model.h"
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 
 #include <util/arith_tools.h>
+#include <util/bitvector_types.h>
 #include <util/std_expr.h>
 
 memory_model_baset::memory_model_baset(const namespacet &_ns)
@@ -345,6 +347,126 @@ void memory_model_baset::add_adjacency(
     equation,
     implies_exprt(adj, strictly_before(x, y, AX_PROPAGATION)),
     "race-adjacent", x->source);
+
+  // Under --round-clock (LAZYPO_RACE_NO_SLOTS restores the per-event form,
+  // for comparison): an event of a thread u other than
+  // x's and y's lies between them exactly when it happens in a slot (round k,
+  // thread u) strictly between (round of x, x's thread) and (round of y, y's
+  // thread) in the order (round, thread). One literal per slot, "u has an
+  // event in round k" (slot_occupied, built once for all pairs), replaces one
+  // constraint per event of u, for every pair. The events of x's and y's own
+  // threads keep the per-event constraint (program order decides there).
+  static const bool slots = getenv("LAZYPO_RACE_NO_SLOTS") == nullptr;
+  if(slots && round_clock > 0)
+  {
+    const unsigned tx = x->source.thread_nr, ty = y->source.thread_nr;
+    std::map<unsigned, std::vector<event_it>> events_of;
+    for(const auto &e : shared_events)
+      if(!e->guard.is_false())
+        events_of[e->source.thread_nr].push_back(e);
+    const std::size_t width = to_unsignedbv_type(clock_type).get_width();
+    const std::size_t rounds = std::size_t{1} << width;
+    const symbol_exprt cx = clock(x, AX_PROPAGATION), cy = clock(y, AX_PROPAGATION);
+    for(const auto &te : events_of)
+    {
+      const unsigned u = te.first;
+      if(u == tx || u == ty)
+      {
+        // Rounds never decrease along a thread, so of x's later events only
+        // the first that happens can lie before y, and of y's earlier events
+        // only the last that happens can lie after x (events of x's or y's
+        // own atomic section are never strictly between). Built once per
+        // event: neighbour(e, after) = (exists, clock) of that event.
+        const auto neighbour = [&](event_it e, bool after) {
+          auto key = std::make_pair(&*e, after);
+          auto it = race_neighbour.find(key);
+          if(it != race_neighbour.end())
+            return it->second;
+          std::vector<event_it> line;
+          for(const auto &f : events_of[e->source.thread_nr])
+            if(
+              f != e && (after ? numbering.at(f) > numbering.at(e)
+                               : numbering.at(f) < numbering.at(e)) &&
+              !(e->atomic_section_id != 0 &&
+                f->atomic_section_id == e->atomic_section_id))
+              line.push_back(f);
+          std::sort(line.begin(), line.end(), [this, after](event_it a, event_it b) {
+            return after ? numbering.at(a) > numbering.at(b)
+                         : numbering.at(a) < numbering.at(b);
+          });
+          // nearest last in `line` order: fold so the nearest is outermost
+          exprt ex = false_exprt{};
+          exprt c = from_integer(0, clock_type);
+          for(const auto &f : line)
+          {
+            ex = or_exprt{f->guard, ex};
+            c = if_exprt{f->guard, clock(f, AX_PROPAGATION), c};
+          }
+          const symbol_exprt sex = nondet_bool_symbol("race_next_ex");
+          const symbol_exprt sc(
+            id2string(nondet_bool_symbol("race_next_clk").get_identifier()),
+            clock_type);
+          add_constraint(equation, equal_exprt(sex, ex), "race-next", e->source);
+          add_constraint(
+            equation, implies_exprt(sex, equal_exprt(sc, c)), "race-next",
+            e->source);
+          return race_neighbour.emplace(key, std::make_pair(sex, sc)).first->second;
+        };
+        if(u == tx)
+        {
+          // x's next event, at (nc, tx), must not be before (cy, ty)
+          const auto n = neighbour(x, true);
+          const exprt before_y = tx < ty
+                                   ? exprt{binary_relation_exprt(n.second, ID_le, cy)}
+                                   : exprt{binary_relation_exprt(n.second, ID_lt, cy)};
+          add_constraint(
+            equation, implies_exprt(adj, not_exprt(and_exprt(n.first, before_y))),
+            "race-adjacent", x->source);
+        }
+        if(u == ty)
+        {
+          // y's previous event, at (pc, ty), must not be after (cx, tx)
+          const auto n = neighbour(y, false);
+          const exprt after_x = tx < ty
+                                  ? exprt{binary_relation_exprt(cx, ID_le, n.second)}
+                                  : exprt{binary_relation_exprt(cx, ID_lt, n.second)};
+          add_constraint(
+            equation, implies_exprt(adj, not_exprt(and_exprt(n.first, after_x))),
+            "race-adjacent", x->source);
+        }
+        continue;
+      }
+      for(std::size_t k = 0; k < rounds; ++k)
+      {
+        auto it = slot_occupied.find({k, u});
+        if(it == slot_occupied.end())
+        {
+          exprt::operandst some;
+          const constant_exprt kc = from_integer(k, clock_type);
+          for(const auto &e : te.second)
+            some.push_back(and_exprt(
+              e->guard, equal_exprt(clock(e, AX_PROPAGATION), kc)));
+          const symbol_exprt o = nondet_bool_symbol("slot_occupied");
+          add_constraint(
+            equation, equal_exprt(o, disjunction(some)), "race-slot",
+            x->source);
+          it = slot_occupied.emplace(std::make_pair(k, u), o).first;
+        }
+        const constant_exprt kc = from_integer(k, clock_type);
+        // (cx, tx) < (k, u) < (cy, ty) in the order (round, thread)
+        const exprt after_x = tx < u ? exprt{binary_relation_exprt(cx, ID_le, kc)}
+                                     : exprt{binary_relation_exprt(cx, ID_lt, kc)};
+        const exprt before_y = u < ty ? exprt{binary_relation_exprt(kc, ID_le, cy)}
+                                      : exprt{binary_relation_exprt(kc, ID_lt, cy)};
+        add_constraint(
+          equation,
+          implies_exprt(adj, not_exprt(and_exprt(it->second, after_x, before_y))),
+          "race-adjacent", x->source);
+      }
+    }
+    return;
+  }
+
   for(const auto &e : shared_events)
   {
     if(e == x || e == y || e->guard.is_false())

@@ -1,0 +1,10 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 4 --no-assertions --datarace --unwind 3
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+Unlocked a[J]++ in two threads plus main: a race the slot form must keep.

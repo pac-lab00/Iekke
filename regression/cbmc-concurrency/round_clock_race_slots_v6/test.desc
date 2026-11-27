@@ -1,0 +1,12 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 4 --no-assertions --datarace --unwind 3
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+--
+Three threads, locked increments: race-free. The race check by (round, thread)
+slots (other threads) and nearest executed neighbours (own threads) must not
+admit a race the per-event form excludes.
