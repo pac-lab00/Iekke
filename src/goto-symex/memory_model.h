@@ -62,6 +62,12 @@ public:
   /// thread that happens after (before) it exists, and its clock
   std::map<std::pair<const void *, bool>, std::pair<symbol_exprt, symbol_exprt>>
     race_neighbour;
+  /// race slots: a thread's shared events in program order (or reversed)
+  std::map<std::pair<unsigned, bool>, std::vector<event_it>> race_thread_line;
+  /// race slots: per (event f, direction), the first event from f on (f
+  /// included) that happens: exists, clock
+  std::map<std::pair<const void *, bool>, std::pair<symbol_exprt, symbol_exprt>>
+    race_from;
   // __SZH_ADD_END__
 
   // __WP_ADD_BEGIN__

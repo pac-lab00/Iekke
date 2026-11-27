@@ -12,6 +12,7 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 #include "memory_model_sc.h"
 
 #include <util/arith_tools.h>
+#include <util/bitvector_types.h>
 #include <util/std_expr.h>
 #include <cstdlib>
 #include <iostream>
@@ -33,6 +34,29 @@ operator()(symex_target_equationt &equation, message_handlert &message_handler)
 
   build_event_lists(equation, message_handler);
   build_clock_type();
+
+  // --round-clock R: a clock is a round, 0..R-1. The clock type has
+  // address_bits(R) bits, so without this a clock could reach the next power
+  // of two (R = 19: rounds up to 31), more rounds than asked for, and every
+  // per-round encoding (race slots, round values) paid for them.
+  // LAZYPO_ROUND_CLOCK_UNBOUNDED keeps the old range, for comparison.
+  // Applied under --datarace only: there it shrinks the race slots (1228
+  // no-data-race tasks: faster on 126, slower on 9, no answer changed); on
+  // the 158 long proofs it cost about 5% (more constraints, no fewer
+  // clauses) and a proof keeps every schedule either way.
+  if(
+    round_clock > 0 && enable_datarace &&
+    round_clock < (std::size_t{1} << to_unsignedbv_type(clock_type).get_width()) &&
+    getenv("LAZYPO_ROUND_CLOCK_UNBOUNDED") == nullptr)
+  {
+    const constant_exprt r = from_integer(round_clock, clock_type);
+    for(const auto &n : numbering)
+      if(n.first->is_shared_read() || n.first->is_shared_write())
+        add_constraint(
+          equation,
+          binary_relation_exprt(clock(n.first, AX_PROPAGATION), ID_lt, r),
+          "round-clock-range", n.first->source);
+  }
 
   if(enable_datarace)
     data_race(equation);

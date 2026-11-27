@@ -12,6 +12,7 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 #include "memory_model.h"
 #include <algorithm>
 #include <cstdlib>
+#include <functional>
 #include <iostream>
 
 #include <util/arith_tools.h>
@@ -347,6 +348,10 @@ void memory_model_baset::add_adjacency(
     equation,
     implies_exprt(adj, strictly_before(x, y, AX_PROPAGATION)),
     "race-adjacent", x->source);
+  // LAZYPO_RACE_RELAX (probe only, may report races that do not exist): no
+  // "nothing in between" at all -- an UNSAT answer is still a proof
+  if(getenv("LAZYPO_RACE_RELAX") != nullptr)
+    return;
 
   // Under --round-clock (LAZYPO_RACE_NO_SLOTS restores the per-event form,
   // for comparison): an event of a thread u other than
@@ -365,7 +370,12 @@ void memory_model_baset::add_adjacency(
       if(!e->guard.is_false())
         events_of[e->source.thread_nr].push_back(e);
     const std::size_t width = to_unsignedbv_type(clock_type).get_width();
-    const std::size_t rounds = std::size_t{1} << width;
+    // clocks are below round_clock (memory_model_sct::operator()) unless
+    // LAZYPO_ROUND_CLOCK_UNBOUNDED
+    const std::size_t rounds =
+      getenv("LAZYPO_ROUND_CLOCK_UNBOUNDED") == nullptr
+        ? std::min(round_clock, std::size_t{1} << width)
+        : std::size_t{1} << width;
     const symbol_exprt cx = clock(x, AX_PROPAGATION), cy = clock(y, AX_PROPAGATION);
     for(const auto &te : events_of)
     {
@@ -377,40 +387,81 @@ void memory_model_baset::add_adjacency(
         // only the last that happens can lie after x (events of x's or y's
         // own atomic section are never strictly between). Built once per
         // event: neighbour(e, after) = (exists, clock) of that event.
-        const auto neighbour = [&](event_it e, bool after) {
+        // Linear: neighbour(e, after) is e's immediate successor f (in the
+        // direction) when f happens, else neighbour(f, after) -- one step
+        // per event, shared. Events of e's own atomic section are skipped
+        // (never strictly between).
+        std::function<std::pair<symbol_exprt, symbol_exprt>(event_it, bool)> neighbour;
+        neighbour = [&](event_it e, bool after) -> std::pair<symbol_exprt, symbol_exprt> {
           auto key = std::make_pair(&*e, after);
           auto it = race_neighbour.find(key);
           if(it != race_neighbour.end())
             return it->second;
-          std::vector<event_it> line;
-          for(const auto &f : events_of[e->source.thread_nr])
-            if(
-              f != e && (after ? numbering.at(f) > numbering.at(e)
-                               : numbering.at(f) < numbering.at(e)) &&
-              !(e->atomic_section_id != 0 &&
-                f->atomic_section_id == e->atomic_section_id))
-              line.push_back(f);
-          std::sort(line.begin(), line.end(), [this, after](event_it a, event_it b) {
-            return after ? numbering.at(a) > numbering.at(b)
-                         : numbering.at(a) < numbering.at(b);
-          });
-          // nearest last in `line` order: fold so the nearest is outermost
-          exprt ex = false_exprt{};
-          exprt c = from_integer(0, clock_type);
-          for(const auto &f : line)
+          // the thread's events in the direction, nearest first
+          auto &line = race_thread_line[std::make_pair(e->source.thread_nr, after)];
+          if(line.empty())
           {
-            ex = or_exprt{f->guard, ex};
-            c = if_exprt{f->guard, clock(f, AX_PROPAGATION), c};
+            line = events_of[e->source.thread_nr];
+            std::sort(line.begin(), line.end(), [this, after](event_it a, event_it b) {
+              return after ? numbering.at(a) < numbering.at(b)
+                           : numbering.at(a) > numbering.at(b);
+            });
           }
-          const symbol_exprt sex = nondet_bool_symbol("race_next_ex");
-          const symbol_exprt sc(
-            id2string(nondet_bool_symbol("race_next_clk").get_identifier()),
-            clock_type);
-          add_constraint(equation, equal_exprt(sex, ex), "race-next", e->source);
-          add_constraint(
-            equation, implies_exprt(sex, equal_exprt(sc, c)), "race-next",
-            e->source);
-          return race_neighbour.emplace(key, std::make_pair(sex, sc)).first->second;
+          // the first event after e in `line` outside e's atomic section
+          std::size_t pos = 0;
+          while(pos < line.size() && line[pos] != e)
+            ++pos;
+          std::size_t k = pos + 1;
+          while(
+            k < line.size() && e->atomic_section_id != 0 &&
+            line[k]->atomic_section_id == e->atomic_section_id)
+            ++k;
+          // from line[k] on, inclusive: the first that happens -- a chain
+          // over the line, one step per event, shared by every e
+          std::function<std::pair<symbol_exprt, symbol_exprt>(std::size_t)> from;
+          from = [&](std::size_t i) -> std::pair<symbol_exprt, symbol_exprt> {
+            auto ckey = std::make_pair(&*line[i], after);
+            auto cit = race_from.find(ckey);
+            if(cit != race_from.end())
+              return cit->second;
+            const event_it f = line[i];
+            const symbol_exprt fex = nondet_bool_symbol("race_from_ex");
+            const symbol_exprt fc(
+              id2string(nondet_bool_symbol("race_from_clk").get_identifier()),
+              clock_type);
+            if(i + 1 >= line.size())
+            {
+              add_constraint(equation, equal_exprt(fex, f->guard), "race-next", f->source);
+              add_constraint(
+                equation, implies_exprt(fex, equal_exprt(fc, clock(f, AX_PROPAGATION))),
+                "race-next", f->source);
+            }
+            else
+            {
+              const auto rest = from(i + 1);
+              add_constraint(
+                equation, equal_exprt(fex, or_exprt(f->guard, rest.first)),
+                "race-next", f->source);
+              add_constraint(
+                equation,
+                implies_exprt(
+                  fex,
+                  equal_exprt(
+                    fc, if_exprt(f->guard, clock(f, AX_PROPAGATION), rest.second))),
+                "race-next", f->source);
+            }
+            return race_from.emplace(ckey, std::make_pair(fex, fc)).first->second;
+          };
+          std::pair<symbol_exprt, symbol_exprt> result{
+            nondet_bool_symbol("race_next_ex"),
+            symbol_exprt(
+              id2string(nondet_bool_symbol("race_next_clk").get_identifier()),
+              clock_type)};
+          if(k >= line.size())
+            add_constraint(equation, not_exprt(result.first), "race-next", e->source);
+          else
+            result = from(k);
+          return race_neighbour.emplace(key, result).first->second;
         };
         if(u == tx)
         {
@@ -436,6 +487,10 @@ void memory_model_baset::add_adjacency(
         }
         continue;
       }
+      // LAZYPO_RACE_OWN_ONLY (probe only, may report races that do not
+      // exist): no constraints on the other threads' slots
+      if(getenv("LAZYPO_RACE_OWN_ONLY") != nullptr)
+        continue;
       for(std::size_t k = 0; k < rounds; ++k)
       {
         auto it = slot_occupied.find({k, u});
