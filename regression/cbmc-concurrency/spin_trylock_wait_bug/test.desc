@@ -1,0 +1,11 @@
+CORE
+main.c
+--spin-loop-reduction --unwind 3 --unwinding-assertions
+^EXIT=10$
+^SIGNAL=0$
+bug: FAILURE$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+The reduction keeps the bug reachable after a trylock wait loop.
