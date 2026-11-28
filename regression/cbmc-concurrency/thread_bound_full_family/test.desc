@@ -1,0 +1,16 @@
+CORE
+main.c
+--unwind 5 --unwinding-assertions --cbmc-memory-model --round-clock auto
+^EXIT=10$
+^SIGNAL=0$
+bounding thread creation at 3
+2 threads ran: FAILURE$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+unwinding assertion.*FAILURE
+--
+A family of two threads under the default thread-creation bound 2: the loop
+head is visited three times, the last only to find the condition false. The
+bound must cover that visit, or the loop is cut after creating every thread
+and reported as an unwinding failure.

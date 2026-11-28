@@ -277,8 +277,13 @@ void multi_path_symex_only_checkert::setup_thread_analyses()
             }
             largest = std::max(largest, n);
           }
-          if(largest > effective_bound)
-            effective_bound = static_cast<unsigned>(largest);
+          // The bound counts visits of the loop head, and a family of n
+          // threads visits it n + 1 times: the last visit only finds the loop
+          // condition false. A bound of n cut that visit and reported an
+          // unwinding failure for a loop that had created every thread
+          // (racemacros with N = 2 under the default bound 2).
+          if(largest != 0 && largest + 1 > effective_bound)
+            effective_bound = static_cast<unsigned>(largest + 1);
         }
 
         symex.thread_creation_bound = effective_bound;
