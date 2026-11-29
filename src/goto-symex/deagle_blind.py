@@ -765,7 +765,13 @@ PROOF_UNWIND_MAX = 1024
 # every reachable state and lets a wait loop be fully unwound.
 PROOF_FLAGS = (flags.replace("--allow-pointer-unsoundness ", "")
                + "--allow-pointer-unsoundness --summarise-guards --infer-alloc-types --unwinding-assertions "
-               + "--spin-loop-reduction ")
+               + "--spin-loop-reduction "
+               # --race-cutoff (race_cutoff.cpp): race freedom for every size
+               # of a thread family from two of its threads, when no control
+               # flow or address depends on shared data; it only adds
+               # executions, and proof runs never report a race
+               + ("--race-cutoff " if "no-data-race.prp" in property_path
+                  else ""))
 # The round-robin encoding with partial-order reduction proves too once the
 # number of rounds covers every schedule: --infer-rounds computes, for the
 # unwound program, a round count R such that every execution has an
