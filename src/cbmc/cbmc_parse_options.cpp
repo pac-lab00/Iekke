@@ -1115,6 +1115,10 @@ int cbmc_parse_optionst::get_goto_program(
   // (goto-symex/race_cutoff.cpp)
   if(cmdline.isset("race-cutoff") && cmdline.isset("datarace"))
     race_cutoff(goto_model, ui_message_handler);
+  // --assert-cutoff: the same for assertions "counter = 0" under the counter
+  // discipline
+  if(cmdline.isset("assert-cutoff") && !cmdline.isset("datarace"))
+    race_cutoff(goto_model, ui_message_handler, true);
 
   // --static-race-check: decide race freedom on the goto program, before
   // any unwinding (static_race_check.cpp), and stop

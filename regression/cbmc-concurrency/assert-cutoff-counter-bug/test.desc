@@ -1,0 +1,13 @@
+CORE
+main.c
+--unwind 3 --unwinding-assertions --cbmc-memory-model --round-clock auto --assert-cutoff
+^EXIT=10$
+^SIGNAL=0$
+Assertion cutoff: applies
+error: FAILURE$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+Without the outer mutex main can check while a thread is inside its access:
+the cut at two threads keeps the violation.

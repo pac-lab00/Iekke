@@ -22,6 +22,11 @@ class message_handlert;
 /// every branch and assumption that depends on shared data into a
 /// nondeterministic choice (keeping its reads). Returns whether the
 /// conditions hold; the program is unchanged when they do not.
-bool race_cutoff(goto_modelt &goto_model, message_handlert &message_handler);
+/// With \p assertions (--assert-cutoff), the assertions must moreover be
+/// checks "counter = 0" under the counter discipline (counter_check).
+bool race_cutoff(
+  goto_modelt &goto_model,
+  message_handlert &message_handler,
+  bool assertions = false);
 
 #endif // CPROVER_GOTO_SYMEX_RACE_CUTOFF_H

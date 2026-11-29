@@ -50,6 +50,7 @@ Module: Race cutoff
 #include <util/fresh_symbol.h>
 #include <util/message.h>
 #include <util/pointer_expr.h>
+#include <util/simplify_expr.h>
 #include <util/std_code.h>
 #include <util/std_expr.h>
 #include <util/symbol.h>
@@ -60,6 +61,7 @@ Module: Race cutoff
 
 #include <map>
 #include <set>
+#include <vector>
 #include <string>
 
 namespace
@@ -93,8 +95,8 @@ bool is_internal(const irep_idt &f)
 class race_cutofft
 {
 public:
-  race_cutofft(goto_modelt &m, message_handlert &mh)
-    : model(m), ns(m.symbol_table), log(mh)
+  race_cutofft(goto_modelt &m, message_handlert &mh, bool assertions)
+    : model(m), ns(m.symbol_table), log(mh), assertions(assertions)
   {
   }
 
@@ -104,6 +106,8 @@ private:
   goto_modelt &model;
   namespacet ns;
   messaget log;
+  bool assertions;                     // --assert-cutoff
+  std::set<irep_idt> assert_functions; // their branch stays exact
 
   std::set<irep_idt> functions;        // user code reachable from main
   std::set<irep_idt> written_globals;  // static lifetime, written after init
@@ -162,6 +166,7 @@ private:
   bool addresses_fixed(const exprt &e) const;
   void propagate();
   std::size_t transform();
+  bool counter_check();
 };
 
 /// user functions reachable from main and from thread entries; the families
@@ -409,6 +414,8 @@ std::size_t race_cutofft::transform()
   std::size_t n = 0;
   for(const auto &f : functions)
   {
+    if(assert_functions.count(f) != 0)
+      continue; // the check itself: exact
     goto_programt &body = model.goto_functions.function_map.at(f).body;
     for(auto it = body.instructions.begin(); it != body.instructions.end(); ++it)
     {
@@ -435,6 +442,314 @@ std::size_t race_cutofft::transform()
     body.update();
   }
   return n;
+}
+
+/// --assert-cutoff: the assertions are checks "counter x = 0" of counters
+/// with the counter discipline (paper-update/lean/RaceCutoff.lean,
+/// counter_cutoff): then a violation with any number of threads is a
+/// violation of the checking thread, one more thread, and their creators.
+///
+///   - every assertion is reach_error's assert(0); reach_error is called only
+///     by assertion functions, whose body is "if(!p) { reach_error();
+///     abort(); }" for their parameter p; they are called only at check
+///     sites, with argument x == 0 for a counter x;
+///   - a counter is a global, zero at start, written only by x = x + 1 and
+///     x = x - 1 and read only there and at its check sites;
+///   - one mutex is held at every access of x (so an increment, a decrement
+///     and a check are single actions, as in the theorem);
+///   - in every function, the net contribution to x (increments minus
+///     decrements since the function began) is 0 or 1 at every point, the
+///     same on every path to a point, 0 at the end and at every check site,
+///     and 0 at every call of a function that touches a counter.
+bool race_cutofft::counter_check()
+{
+  const auto &fm = model.goto_functions.function_map;
+  const irep_idt reach_error = "reach_error";
+
+  auto strip = [](const exprt &e) -> const exprt & {
+    const exprt *r = &e;
+    while(r->id() == ID_typecast)
+      r = &to_typecast_expr(*r).op();
+    return *r;
+  };
+
+  // assertion functions
+  auto is_assert_fn = [&](const irep_idt &f) {
+    const auto &fn = fm.at(f);
+    if(fn.parameter_identifiers.size() != 1)
+      return false;
+    const irep_idt &p = fn.parameter_identifiers.front();
+    std::vector<const goto_programt::instructiont *> code;
+    for(const auto &i : fn.body.instructions)
+      if(!i.is_skip() && !i.is_location() && !i.is_end_function())
+        code.push_back(&i);
+    if(code.size() != 3 || !code[0]->is_goto() || !code[1]->is_function_call() ||
+       !code[2]->is_function_call())
+      return false;
+    const exprt &c = code[0]->condition();
+    if(c.id() != ID_notequal || strip(to_binary_expr(c).op0()).id() != ID_symbol ||
+       to_symbol_expr(strip(to_binary_expr(c).op0())).get_identifier() != p ||
+       !strip(to_binary_expr(c).op1()).is_zero())
+      return false;
+    return callee(*code[1]) == reach_error && callee(*code[2]) == "abort" &&
+           code[0]->get_target()->is_end_function();
+  };
+
+  for(const auto &f : functions)
+    for(const auto &i : fm.at(f).body.instructions)
+    {
+      if(
+        i.is_assert() &&
+        (f != reach_error || !simplify_expr(i.condition(), ns).is_false()))
+        return give_up("an assertion other than reach_error's, in " +
+                       id2string(f));
+      if(i.is_function_call() && callee(i) == reach_error)
+      {
+        if(!is_assert_fn(f))
+          return give_up("reach_error called outside an assertion function, in " +
+                         id2string(f));
+        assert_functions.insert(f);
+      }
+    }
+  if(assert_functions.empty())
+    return give_up("no assertion");
+
+  // check sites and counters
+  std::map<irep_idt, std::set<std::string>> locks_of; // counter -> lockset
+  std::set<irep_idt> counters;
+  auto counter_of_check = [&](const goto_programt::instructiont &i) -> irep_idt {
+    if(!i.is_function_call() || assert_functions.count(callee(i)) == 0 ||
+       i.call_arguments().size() != 1)
+      return irep_idt();
+    const exprt &a = strip(i.call_arguments().front());
+    if(a.id() != ID_equal)
+      return irep_idt();
+    const exprt &l = strip(to_equal_expr(a).lhs()), &r = strip(to_equal_expr(a).rhs());
+    const exprt &x = r.is_zero() ? l : r;
+    if(!(l.is_zero() || r.is_zero()) || x.id() != ID_symbol ||
+       !is_static(to_symbol_expr(x).get_identifier()))
+      return irep_idt();
+    return to_symbol_expr(x).get_identifier();
+  };
+  for(const auto &f : functions)
+    for(const auto &i : fm.at(f).body.instructions)
+      if(i.is_function_call() && assert_functions.count(callee(i)) != 0)
+      {
+        const irep_idt x = counter_of_check(i);
+        if(x.empty())
+          return give_up("an assertion that is not counter = 0, in " +
+                         id2string(f));
+        counters.insert(x);
+      }
+
+  // x := x + 1 or x := x - 1: +1, -1, or 0 for anything else
+  auto step_of = [&](const goto_programt::instructiont &i, const irep_idt &x) {
+    if(!i.is_assign() || i.assign_lhs().id() != ID_symbol ||
+       to_symbol_expr(i.assign_lhs()).get_identifier() != x)
+      return 0;
+    const exprt &r = strip(i.assign_rhs());
+    if((r.id() != ID_plus && r.id() != ID_minus) || r.operands().size() != 2)
+      return 0;
+    const exprt &a = strip(r.operands()[0]), &b = strip(r.operands()[1]);
+    if(a.id() != ID_symbol || to_symbol_expr(a).get_identifier() != x ||
+       !b.is_constant() || !b.is_one())
+      return 0;
+    return r.id() == ID_plus ? 1 : -1;
+  };
+  auto mentions = [](const exprt &e, const irep_idt &x) {
+    bool m = false;
+    e.visit_pre([&](const exprt &y) {
+      m |= y.id() == ID_symbol && to_symbol_expr(y).get_identifier() == x;
+    });
+    return m;
+  };
+  for(const auto &x : counters)
+  {
+    const symbolt &s = ns.lookup(x);
+    if(s.value.is_not_nil() && !s.value.is_zero())
+      return give_up("counter " + id2string(x) + " not zero at start");
+    if(address_taken.count(x) != 0)
+      return give_up("address of counter " + id2string(x) + " taken");
+    for(const auto &f : functions)
+      for(const auto &i : fm.at(f).body.instructions)
+      {
+        if(step_of(i, x) != 0 || counter_of_check(i) == x)
+          continue;
+        bool m = false;
+        if(i.is_assign())
+          m = mentions(i.assign_lhs(), x) || mentions(i.assign_rhs(), x);
+        else if(i.is_function_call())
+        {
+          m = mentions(i.call_lhs(), x);
+          for(const auto &a : i.call_arguments())
+            m |= mentions(a, x);
+        }
+        else if(i.has_condition())
+          m = mentions(i.condition(), x);
+        else if(i.is_set_return_value())
+          m = mentions(i.return_value(), x);
+        if(m)
+          return give_up("counter " + id2string(x) + " used otherwise, in " +
+                         id2string(f));
+      }
+  }
+
+  // functions touching a counter, directly or through calls
+  std::set<irep_idt> touches;
+  for(const auto &f : functions)
+    for(const auto &i : fm.at(f).body.instructions)
+      for(const auto &x : counters)
+        if(step_of(i, x) != 0 || counter_of_check(i) == x)
+          touches.insert(f);
+  for(bool changed = true; changed;)
+  {
+    changed = false;
+    for(const auto &f : functions)
+      if(touches.count(f) == 0)
+        for(const auto &i : fm.at(f).body.instructions)
+          if(i.is_function_call() && touches.count(callee(i)) != 0)
+          {
+            changed |= touches.insert(f).second;
+            break;
+          }
+  }
+
+  // per function: net contribution and must-held mutexes
+  struct statet
+  {
+    std::map<irep_idt, int> net;
+    std::set<std::string> held;
+  };
+  auto mutex_of = [&](const goto_programt::instructiont &i) -> std::string {
+    if(i.call_arguments().empty())
+      return "";
+    const exprt &a = strip(i.call_arguments().front());
+    if(a.id() != ID_address_of)
+      return "";
+    const exprt &o = to_address_of_expr(a).object();
+    return o.id() == ID_symbol && is_static(to_symbol_expr(o).get_identifier())
+             ? id2string(to_symbol_expr(o).get_identifier())
+             : "";
+  };
+  for(const auto &x : counters)
+    locks_of[x] = {"*"}; // "*": no access seen yet
+  for(const auto &f : functions)
+  {
+    if(touches.count(f) == 0)
+      continue;
+    const goto_programt &body = fm.at(f).body;
+    std::map<unsigned, statet> at;
+    statet entry;
+    for(const auto &x : counters)
+      entry.net[x] = 0;
+    at[body.instructions.begin()->location_number] = entry;
+    std::vector<goto_programt::const_targett> work{body.instructions.begin()};
+    while(!work.empty())
+    {
+      const auto it = work.back();
+      work.pop_back();
+      statet s = at.at(it->location_number);
+      const std::string where = it->source_location().as_string();
+      if(it->is_function_call())
+      {
+        const irep_idt g = callee(*it);
+        if(g == "pthread_mutex_lock" && !mutex_of(*it).empty())
+          s.held.insert(mutex_of(*it));
+        else if(g == "pthread_mutex_unlock")
+          s.held.erase(mutex_of(*it));
+        const irep_idt x = counter_of_check(*it);
+        if(!x.empty())
+        {
+          if(s.net[x] != 0)
+            return give_up("check of " + id2string(x) +
+                           " inside the checker's own access, " + where);
+        }
+        else if(touches.count(g) != 0)
+          for(const auto &n : s.net)
+            if(n.second != 0)
+              return give_up("call of " + id2string(g) +
+                             " inside an access of " + id2string(n.first) +
+                             ", " + where);
+      }
+      for(const auto &x : counters)
+      {
+        const int d = step_of(*it, x);
+        if(d == 0)
+          continue;
+        const int n = s.net[x] + d;
+        if(n != 0 && n != 1)
+          return give_up("counter discipline broken for " + id2string(x) +
+                         ", " + where);
+        s.net[x] = n;
+      }
+      if(it->is_end_function())
+      {
+        for(const auto &n : s.net)
+          if(n.second != 0)
+            return give_up("function " + id2string(f) + " ends inside an access of " +
+                           id2string(n.first));
+        continue;
+      }
+      std::vector<goto_programt::const_targett> succ;
+      if(it->is_goto())
+      {
+        // a jump never taken (the do { } while(0) of a macro) is no path
+        const exprt c = simplify_expr(it->condition(), ns);
+        if(!c.is_false())
+          succ.push_back(it->get_target());
+        if(!c.is_true())
+          succ.push_back(std::next(it));
+      }
+      else if(!(it->is_function_call() &&
+                (callee(*it) == "abort" || callee(*it) == "exit")))
+        succ.push_back(std::next(it));
+      for(const auto &n : succ)
+      {
+        auto old = at.find(n->location_number);
+        if(old == at.end())
+        {
+          at[n->location_number] = s;
+          work.push_back(n);
+          continue;
+        }
+        if(old->second.net != s.net)
+          return give_up("paths disagree on a counter in " + id2string(f) +
+                         ", " + n->source_location().as_string());
+        std::set<std::string> meet;
+        for(const auto &l : old->second.held)
+          if(s.held.count(l))
+            meet.insert(l);
+        if(meet != old->second.held)
+        {
+          old->second.held = meet;
+          work.push_back(n);
+        }
+      }
+    }
+    // the mutexes held at every access, from the fixpoint (state before
+    // each instruction)
+    for(auto it = body.instructions.begin(); it != body.instructions.end(); ++it)
+    {
+      const auto st = at.find(it->location_number);
+      if(st == at.end())
+        continue; // unreachable
+      for(const auto &x : counters)
+      {
+        if(step_of(*it, x) == 0 && counter_of_check(*it) != x)
+          continue;
+        auto &ls = locks_of[x];
+        if(ls.count("*"))
+          ls = st->second.held;
+        else
+          for(auto l = ls.begin(); l != ls.end();)
+            l = st->second.held.count(*l) ? std::next(l) : ls.erase(l);
+      }
+    }
+  }
+  for(const auto &x : counters)
+    if(locks_of[x].empty() || locks_of[x].count("*"))
+      return give_up("no mutex common to every access of " + id2string(x));
+  return true;
 }
 
 bool race_cutofft::run()
@@ -476,6 +791,12 @@ bool race_cutofft::run()
         return false;
       }
     }
+  if(assertions && !counter_check())
+  {
+    log.status() << "Assertion cutoff: not applicable (" << why << ")"
+                 << messaget::eom;
+    return false;
+  }
   const std::size_t n = transform();
   // tells the checker (multi_path_symex_only_checker.cpp) that two threads
   // per family decide the property: the family loops are cut at two, and the
@@ -486,14 +807,17 @@ bool race_cutofft::run()
   mark.type = bool_typet();
   mark.mode = ID_C;
   model.symbol_table.insert(std::move(mark));
-  log.status() << "Race cutoff: applies; " << n
+  log.status() << (assertions ? "Assertion" : "Race") << " cutoff: applies; " << n
                << " branch(es) on shared data made nondeterministic"
                << messaget::eom;
   return true;
 }
 } // namespace
 
-bool race_cutoff(goto_modelt &goto_model, message_handlert &message_handler)
+bool race_cutoff(
+  goto_modelt &goto_model,
+  message_handlert &message_handler,
+  bool assertions)
 {
-  return race_cutofft(goto_model, message_handler).run();
+  return race_cutofft(goto_model, message_handler, assertions).run();
 }
