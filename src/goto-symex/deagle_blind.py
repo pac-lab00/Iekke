@@ -979,6 +979,12 @@ def prove(mode):
         if verdict == "FAILED" and mode == "memory-model" and RACE:
             print("  -> a race in the encoding of all interleavings")
             return
+        if verdict == "FAILED" and re.search(r"(Race|Assertion) cutoff: applies", out):
+            # --race-cutoff/--assert-cutoff make branches on shared data
+            # nondeterministic: a proof by them holds, a violation may not
+            # exist (28-race_reach_41/42-trylock: -16 each when reported)
+            print("  -> violation under the cutoff: no answer from it")
+            return
         if verdict == "FAILED" and mode == "memory-model":
             # CBMC's encoding of all interleavings is exact within the
             # unwinding, so a violation
