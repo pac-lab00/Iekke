@@ -63,6 +63,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <goto-programs/loop_ids.h>
 #include <goto-programs/process_goto_program.h>
 #include <util/string2int.h>
+#include <goto-symex/race_cutoff.h>
 #include <goto-symex/symmetric_arrays.h>
 #include <goto-programs/read_goto_binary.h>
 #include <goto-programs/remove_skip.h>
@@ -1108,6 +1109,12 @@ int cbmc_parse_optionst::get_goto_program(
     log.status() << "Spin-loop reduction: "
                  << spin_loop_reduction(goto_model) << " loop(s)"
                  << messaget::eom;
+
+  // --race-cutoff: under --datarace, two threads per family decide race
+  // freedom when no control flow or address depends on shared data
+  // (goto-symex/race_cutoff.cpp)
+  if(cmdline.isset("race-cutoff") && cmdline.isset("datarace"))
+    race_cutoff(goto_model, ui_message_handler);
 
   // --static-race-check: decide race freedom on the goto program, before
   // any unwinding (static_race_check.cpp), and stop

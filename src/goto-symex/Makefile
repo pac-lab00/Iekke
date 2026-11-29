@@ -20,6 +20,7 @@ SRC = auto_objects.cpp \
       lazy_po_symmetry.cpp \
       lazy_po_windows.cpp \
       round_bound.cpp \
+      race_cutoff.cpp \
       memory_model.cpp \
       memory_model_pso.cpp \
       memory_model_sc.cpp \

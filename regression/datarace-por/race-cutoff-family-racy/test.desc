@@ -1,0 +1,12 @@
+CORE
+main.c
+--datarace --no-assertions --unwind 3 --unwinding-assertions --cbmc-memory-model --round-clock auto --race-cutoff
+^EXIT=10$
+^SIGNAL=0$
+Race cutoff: applies
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+The unlocked write of g races between two threads of the family: the cut at
+two threads keeps it.

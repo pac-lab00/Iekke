@@ -186,6 +186,13 @@ private:
       const irep_idt callee = callee_of(i);
       if(callee.empty())
         return false; // through a function pointer
+      // A loop joining threads is a thread-management loop
+      // (goto-symex/thread_spawn_loops.h), not a wait loop: a join blocks
+      // until the thread ends and never repeats. Instrumented, it was no
+      // longer recognised, and the thread-creation bound and --race-cutoff
+      // stopped applying to it.
+      if(callee == "pthread_join")
+        return false;
       const atomict a = atomic_kind(callee);
       if(a == atomict::CAS)
         return cas_expected(i, fn).is_not_nil();

@@ -269,6 +269,11 @@ public:
   /// not a proof.
   bool thread_creation_bound_hit = false;
 
+  /// Set when cutting the thread-management loops at the bound loses no
+  /// verdict (--race-cutoff): the cut emits no unwinding assertion and does
+  /// not set thread_creation_bound_hit.
+  bool thread_creation_cut_exact = false;
+
   /// Set once an unwinding assumption has actually cut a loop or a
   /// recursion short, i.e. once the exploration became an
   /// under-approximation of the program.  A counterexample found in such a

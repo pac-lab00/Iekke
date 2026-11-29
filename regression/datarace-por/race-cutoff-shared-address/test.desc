@@ -1,0 +1,11 @@
+CORE
+main.c
+--datarace --no-assertions --unwind 3 --unwinding-assertions --cbmc-memory-model --round-clock auto --race-cutoff
+Race cutoff: not applicable .address depends on shared data
+^SIGNAL=0$
+--
+^warning: ignoring
+Race cutoff: applies
+--
+a[k] with k shared: which element is accessed depends on shared data, so
+dropping threads may change the accesses; the cutoff must not apply.

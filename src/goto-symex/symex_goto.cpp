@@ -1255,6 +1255,15 @@ void goto_symext::loop_bound_exceeded(
   else
     negated_cond=not_exprt(guard);
 
+  if(
+    thread_creation_cut_exact && thread_creation_bound > 0 &&
+    thread_management_loops.count(
+      goto_programt::loop_id(state.source.function_id, *state.source.pc)) > 0)
+  {
+    // --race-cutoff: the threads not created do not matter (race_cutoff.cpp)
+    return;
+  }
+
   if(symex_config.unwinding_assertions)
   {
     // Generate VCC for unwinding assertion.
