@@ -771,6 +771,10 @@ PROOF_FLAGS = (flags.replace("--allow-pointer-unsoundness ", "")
                # flow or address depends on shared data; it only adds
                # executions, and proof runs never report a race
                + ("--race-cutoff " if "no-data-race.prp" in property_path
+                  else "")
+               # --assert-cutoff: the same for assertions "counter = 0"
+               # under the counter discipline (race_cutoff.cpp)
+               + ("--assert-cutoff " if "unreach-call.prp" in property_path
                   else ""))
 # The round-robin encoding with partial-order reduction proves too once the
 # number of rounds covers every schedule: --infer-rounds computes, for the
