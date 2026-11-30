@@ -1,0 +1,17 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --clock-por-rf --verbosity 9
+^EXIT=10$
+^SIGNAL=0$
+clock POR .rf classes.: 37 events constrained, 0 left free .too many accesses., 3 first events$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+The canonicality rules on round clocks work on the paper's atomic blocks
+(pthread_create and pthread_join are atomic sections) and constrain each
+thread's first block: main's is in round 0, a created thread's is judged
+from its creation. 37 blocks constrained (22 single events before), 3 first
+events. Checked by model counting (mcount.py, checkclass.py in this folder): one
+schedule per (M, oco) class at R = 3, and every class the reduction drops has no
+schedule with all clocks below 3 in the unreduced formula.
