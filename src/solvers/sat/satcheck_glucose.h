@@ -98,6 +98,14 @@ protected:
   std::vector<int> var_owner;
   std::map<int, std::size_t> clauses_by_origin;
   void note_origin(const bvt &bv, int origin);
+  // LAZYPO_LAZY_GLOBAL (with LAZYPO_SPLIT_PAIR): clauses of global origin (-1)
+  // are held back; after each SAT answer the falsified ones are added and the
+  // solver runs again (UNSAT without them is UNSAT with them)
+  std::vector<bvt> deferred_clauses;
+  // LAZYPO_LAZY_GROUP: statement each held-back clause comes from; a violated
+  // clause brings back every clause of its statement
+  std::vector<unsigned long> deferred_step;
+  std::size_t lazy_rounds = 0, lazy_added = 0;
   void flush_pending_clauses();
 };
 

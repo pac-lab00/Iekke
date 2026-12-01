@@ -1039,6 +1039,7 @@ void symex_target_equationt::set_clause_key(const SSA_stept &step) const
   clause_order::por =
     step.is_constraint() && step.comment.rfind("clock-por", 0) == 0;
   clause_order::thread = step.is_constraint() ? -1 : (int)step.source.thread_nr;
+  ++clause_order::step;
   if(step.is_constraint())
   {
     const auto it = constraint_location.find(&step);

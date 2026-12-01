@@ -25,6 +25,8 @@ extern bool por;
 /// origin of the clauses being produced: the thread of the statement, or -1
 /// for a constraint of the concurrency encoding (LAZYPO_THREAD_SPLIT)
 extern int thread;
+/// number of the statement being converted (LAZYPO_LAZY_GROUP)
+extern unsigned long step;
 inline bool enabled()
 {
   static const bool on = getenv("LAZYPO_INTERLEAVE") != nullptr;

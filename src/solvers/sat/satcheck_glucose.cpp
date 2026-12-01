@@ -150,6 +150,18 @@ void satcheck_glucose_baset<T>::lcnf(const bvt &bv)
     if(thread_split)
       note_origin(bv, clause_order::thread);
     static const bool dump_feed = getenv("LAZYPO_DUMP_FEED") != nullptr;
+    static const bool lazy_global = getenv("LAZYPO_LAZY_GLOBAL") != nullptr;
+    if(lazy_global && clause_order::thread == -1)
+    {
+      add_variables();
+      for(const auto &l : bv)
+        if(!l.is_constant())
+          this->set_frozen(l); // the simplifier must keep its variables
+      deferred_clauses.push_back(bv);
+      deferred_step.push_back(clause_order::step);
+      clause_counter++;
+      return;
+    }
     if(shuffle_seed != nullptr || clause_order::enabled() || dump_feed)
       pending_clauses.push_back({clause_order::key, bv, clause_order::por});
     else
@@ -312,6 +324,9 @@ propt::resultt satcheck_glucose_baset<T>::do_prop_solve()
       ++vars_by_owner[var_owner[v]];
       if(v < (std::size_t)solver->nVars())
         solver->setOwner((Glucose::Var)v, var_owner[v]);
+    for(std::size_t v = 0; v < var_owner.size(); ++v)
+      if(var_owner[v] >= 10000 && (var_owner[v] - 10000) % 100 + 1 > solver->rr_threads)
+        solver->rr_threads = (var_owner[v] - 10000) % 100 + 1;
     }
     auto &st = log.statistics();
     st << "thread split: variables by owner";
@@ -357,7 +372,63 @@ propt::resultt satcheck_glucose_baset<T>::do_prop_solve()
         Glucose::vec<Glucose::Lit> solver_assumptions;
         convert(assumptions, solver_assumptions);
 
-        const bool sat_result = solver->solve(solver_assumptions);
+        bool sat_result = solver->solve(solver_assumptions);
+        // LAZYPO_LAZY_GLOBAL: add the held-back clauses the model falsifies
+        while(sat_result && !deferred_clauses.empty())
+        {
+          ++lazy_rounds;
+          static const bool group = getenv("LAZYPO_LAZY_GROUP") != nullptr;
+          if(lazy_rounds == 1 && getenv("LAZYPO_LAZY_DEBUG")) log.statistics() << "lazy groups at start: " << std::set<unsigned long>(deferred_step.begin(), deferred_step.end()).size() << messaget::eom;
+          std::set<unsigned long> violated_steps;
+          std::vector<bool> violated(deferred_clauses.size(), false);
+          for(std::size_t k = 0; k < deferred_clauses.size(); ++k)
+          {
+            bool satisfied = false;
+            for(const auto &l : deferred_clauses[k])
+            {
+              if(l.is_true()) { satisfied = true; break; }
+              if(l.is_false()) continue;
+              const Glucose::lbool v = solver->model[l.var_no()];
+              if((v == l_True) != l.sign()) { satisfied = true; break; }
+            }
+            if(!satisfied)
+            {
+              violated[k] = true;
+              violated_steps.insert(deferred_step[k]);
+            }
+          }
+          std::vector<bvt> keep;
+          std::vector<unsigned long> keep_step;
+          std::size_t added = 0;
+          for(std::size_t k = 0; k < deferred_clauses.size(); ++k)
+          {
+            const bvt &bv = deferred_clauses[k];
+            const bool satisfied =
+              !violated[k] && !(group && violated_steps.count(deferred_step[k]));
+            if(satisfied)
+            {
+              keep.push_back(bv);
+              keep_step.push_back(deferred_step[k]);
+            }
+            else
+            {
+              Glucose::vec<Glucose::Lit> c;
+              convert(bv, c);
+              solver->addClause_(c);
+              ++added;
+            }
+          }
+          lazy_added += added;
+          deferred_clauses.swap(keep);
+          deferred_step.swap(keep_step);
+          if(added == 0)
+            break; // the model satisfies everything: a real model
+          sat_result = solver->okay() && solver->solve(solver_assumptions);
+        }
+        if(getenv("LAZYPO_LAZY_GLOBAL") != nullptr)
+          log.statistics() << "lazy global: " << lazy_rounds << " rounds, "
+                           << lazy_added << " clauses added, " << deferred_clauses.size()
+                           << " never needed, " << std::set<unsigned long>(deferred_step.begin(), deferred_step.end()).size() << " groups left" << messaget::eom;
 
         // Split the decision count by tier: the fallback figure is the evidence
         // that POR variables are reachable at all. If it stays zero while POR
@@ -397,6 +468,16 @@ propt::resultt satcheck_glucose_baset<T>::do_prop_solve()
                            << "; pair view: thread-local " << solver->stats_pair[0]
                            << ", pair-local " << solver->stats_pair[1] << ", global "
                            << solver->stats_pair[2]
+                           << "; ring view (" << solver->rr_threads << " threads): no slot " << solver->stats_rr[0]
+                           << ", one slot " << solver->stats_rr[1] << ", two adjacent " << solver->stats_rr[2]
+                           << ", window 3 " << solver->stats_rr[3] << ", window <= threads " << solver->stats_rr[4]
+                           << ", wider " << solver->stats_rr[5]
+                           << "; ring by thread: none " << solver->stats_ring[0] << ", one thread " << solver->stats_ring[1]
+                           << ", two adjacent threads " << solver->stats_ring[2] << ", three consecutive " << solver->stats_ring[3]
+                           << ", other " << solver->stats_ring[4]
+                           << "; input clauses by thread: none " << solver->stats_ring_orig[0] << ", one thread " << solver->stats_ring_orig[1]
+                           << ", two adjacent " << solver->stats_ring_orig[2] << ", three consecutive " << solver->stats_ring_orig[3]
+                           << ", other " << solver->stats_ring_orig[4]
                            << "; global by thread set" << [&] {
                                 std::vector<std::pair<uint64_t, uint64_t>> v(
                                   solver->global_masks.begin(), solver->global_masks.end());

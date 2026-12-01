@@ -9,6 +9,7 @@ Author: Daniel Kroening, Peter Schrammel
 /// \file
 /// Bounded Model Checking Utilities
 
+#include <regex>
 #include <algorithm>
 #include <string>
 #include "bmc_util.h"
@@ -329,6 +330,48 @@ void mark_por_variables(
             for(const auto &l : m.second.literal_map)
               prop.set_owner(l, -5);
         }
+      }
+      // LAZYPO_RR_SLOTS: round-robin variables (names ..._T<t>_L<l>[_N<n>]_R<r>...)
+      // belong to the slot (round r, thread t)
+      if(getenv("LAZYPO_RR_SLOTS") != nullptr)
+      {
+        static const std::regex slot("_T([0-9]+)_L[0-9]+(_N[0-9]+)?_R([0-9]+)");
+        std::size_t labelled = 0;
+        for(const auto &m : bb->get_map().get_mapping())
+        {
+          const std::string n = id2string(m.first);
+          std::smatch g;
+          static const bool list = std::string(getenv("LAZYPO_RR_SLOTS")) == "list";
+          if(!std::regex_search(n, g, slot))
+          {
+            if(list) std::cerr << "rr-unlabelled " << n << "\n";
+            continue;
+          }
+          if(list) std::cerr << "rr-slot " << n << "\n";
+          const int t = std::stoi(g[1]), r = std::stoi(g[3]);
+          if(t >= 100)
+            continue;
+          for(const auto &l : m.second.literal_map)
+            prop.set_owner(l, 10000 + 100 * r + t);
+          ++labelled;
+        }
+        // boolean symbols (the Ex_ execution flags) live in a separate map
+        std::size_t flags = 0;
+        for(const auto &sym : bb->get_symbols())
+        {
+          const std::string n = id2string(sym.first);
+          std::smatch g;
+          if(!std::regex_search(n, g, slot))
+            continue;
+          const int t = std::stoi(g[1]), r = std::stoi(g[3]);
+          if(t < 100)
+          {
+            prop.set_owner(sym.second, 10000 + 100 * r + t);
+            ++flags;
+          }
+        }
+        messaget(message_handler).statistics()
+          << "round-robin slots: " << flags << " flags, " << labelled << " symbols labelled" << messaget::eom;
       }
       if(getenv("LAZYPO_THREAD_SPLIT") != nullptr && getenv("LAZYPO_PROBE_LIST") != nullptr)
       {

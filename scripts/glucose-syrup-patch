@@ -1,6 +1,6 @@
-diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/ShadowTheory.h b/core/ShadowTheory.h
+diff -ruN -x '*.o' -x '*.or' -x '*.a' -x '*.d' -x depend.mk a/core/ShadowTheory.h b/core/ShadowTheory.h
 --- a/core/ShadowTheory.h	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/ShadowTheory.h	2026-12-01 17:00:27.197392468 +0100
++++ b/core/ShadowTheory.h	2026-11-12 22:30:51.472285369 +0100
 @@ -0,0 +1,124 @@
 +/*****************************************************************************
 +ShadowTheory.h -- teoria di validazione per l'impalcatura DPLL(T).
@@ -126,9 +126,9 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/ShadowTheory.h b/core/S
 +} // namespace Glucose
 +
 +#endif
-diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.cc b/core/Solver.cc
+diff -ruN -x '*.o' -x '*.or' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.cc b/core/Solver.cc
 --- a/core/Solver.cc	2021-07-15 01:52:10.000000000 +0200
-+++ b/core/Solver.cc	2026-12-01 17:00:27.206569036 +0100
++++ b/core/Solver.cc	2026-12-01 21:15:30.392673832 +0100
 @@ -51,6 +51,8 @@
  
  #include "utils/System.h"
@@ -934,7 +934,7 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.cc b/core/Solver
              if(conflicts % 5000 == 0 && var_decay < max_var_decay)
                  var_decay += 0.01;
  
-@@ -1531,6 +2096,49 @@
+@@ -1531,6 +2096,78 @@
              selectors.clear();
  
              analyze(confl, learnt_clause, selectors, backtrack_level, nblevels, szWithoutSelectors);
@@ -976,6 +976,35 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.cc b/core/Solver
 +                    const bool global = (mask >> 63) || nthreads > 2;
 +                    stats_pair[global ? 2 : (nthreads <= 1 ? 0 : 1)]++;
 +                    if(global) global_masks[mask]++;
++                    if(rr_threads > 0) {
++                        int lo = 1 << 30, hi = -1;
++                        for(int i = 0; i < learnt_clause.size(); i++) {
++                            const int o = var_owner[var(learnt_clause[i])];
++                            if(o < 10000) continue;
++                            const int q = ((o - 10000) / 100) * rr_threads + (o - 10000) % 100;
++                            if(q < lo) lo = q;
++                            if(q > hi) hi = q;
++                        }
++                        const int w = hi < 0 ? 0 : hi - lo + 1;
++                        uint64_t tm = 0;
++                        for(int i = 0; i < learnt_clause.size(); i++) {
++                            const int o = var_owner[var(learnt_clause[i])];
++                            if(o >= 10000) tm |= 1ULL << ((o - 10000) % 100 % 64);
++                        }
++                        // smallest cyclic window of consecutive threads covering tm
++                        int best = 0;
++                        if(tm) {
++                            best = rr_threads;
++                            for(int s0 = 0; s0 < rr_threads; s0++)
++                                for(int len = 1; len < best; len++) {
++                                    uint64_t win = 0;
++                                    for(int k = 0; k < len; k++) win |= 1ULL << ((s0 + k) % rr_threads);
++                                    if((tm & ~win) == 0) { best = len; break; }
++                                }
++                        }
++                        stats_ring[best == 0 ? 0 : best == 1 ? 1 : best == 2 ? 2 : best == 3 ? 3 : 4]++;
++                        stats_rr[w == 0 ? 0 : w == 1 ? 1 : w == 2 ? 2 : w == 3 ? 3 : w <= rr_threads ? 4 : 5]++;
++                    }
 +                }
 +                last_learnt_shared = shared_any ? (in_class[1] || in_class[2] || in_class[3])
 +                                                : (!in_class[4] && (in_class[1] || in_class[2] || in_class[3]));
@@ -984,7 +1013,7 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.cc b/core/Solver
  
              lbdQueue.push(nblevels);
              sumLBD += nblevels;
-@@ -1565,6 +2173,7 @@
+@@ -1565,6 +2202,7 @@
                      stats[nbPermanentLearnts]++;
                  } else {
                      cr = ca.alloc(learnt_clause, true);
@@ -992,7 +1021,7 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.cc b/core/Solver
                      ca[cr].setLBD(nblevels);
                      ca[cr].setOneWatched(false);
                      learnts.push(cr);
-@@ -1645,6 +2254,15 @@
+@@ -1645,6 +2283,15 @@
                  decisions++;
                  next = pickBranchLit();
                  if(next == lit_Undef) {
@@ -1008,7 +1037,36 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.cc b/core/Solver
  		  if (verbosity > 0) printf("c last restart ## conflicts  :  %d %d \n", conflictC, decisionLevel());
  		  // Model found:
  		  return l_True;
-@@ -1946,7 +2564,8 @@
+@@ -1740,6 +2387,28 @@
+         exit(-1);
+     }
+ 
++    if(rr_threads > 0 && !ring_orig_done) {
++        ring_orig_done = true;
++        for(int ci = 0; ci < clauses.size(); ci++) {
++            const Clause &c = ca[clauses[ci]];
++            uint64_t tm = 0;
++            for(int i = 0; i < c.size(); i++) {
++                const int o = var_owner[var(c[i])];
++                if(o >= 10000) tm |= 1ULL << ((o - 10000) % 100 % 64);
++            }
++            int best = 0;
++            if(tm) {
++                best = rr_threads;
++                for(int s0 = 0; s0 < rr_threads; s0++)
++                    for(int len = 1; len < best; len++) {
++                        uint64_t win = 0;
++                        for(int k = 0; k < len; k++) win |= 1ULL << ((s0 + k) % rr_threads);
++                        if((tm & ~win) == 0) { best = len; break; }
++                    }
++            }
++            stats_ring_orig[best == 0 ? 0 : best == 1 ? 1 : best == 2 ? 2 : best == 3 ? 3 : 4]++;
++        }
++    }
+     model.clear();
+     conflict.clear();
+     if(!ok) return l_False;
+@@ -1946,7 +2615,8 @@
      for(int i = 0; i < trail.size(); i++) {
          Var v = var(trail[i]);
  
@@ -1018,7 +1076,7 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.cc b/core/Solver
              ca.reloc(vardata[v].reason, to);
      }
  
-@@ -1972,6 +2591,12 @@
+@@ -1972,6 +2642,12 @@
      // Initialize the next region to a size corresponding to the estimated utilization degree. This
      // is not precise but should avoid some unnecessary reallocations for the new region:
      ClauseAllocator to(ca.size() - ca.wasted());
@@ -1031,9 +1089,9 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.cc b/core/Solver
      relocAll(to);
      if(verbosity >= 2)
          printf("|  Garbage collection:   %12d bytes => %12d bytes             |\n",
-diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.h b/core/Solver.h
+diff -ruN -x '*.o' -x '*.or' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.h b/core/Solver.h
 --- a/core/Solver.h	2021-07-15 01:52:10.000000000 +0200
-+++ b/core/Solver.h	2026-12-01 17:00:27.211381378 +0100
++++ b/core/Solver.h	2026-12-01 21:15:30.392276187 +0100
 @@ -58,6 +58,8 @@
  #include "core/Constants.h"
  #include "mtl/Clone.h"
@@ -1056,7 +1114,7 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.h b/core/Solver.
  
      friend class SolverConfiguration;
  
-@@ -153,6 +159,52 @@
+@@ -153,6 +159,61 @@
      // 
      void    setPolarity    (Var v, bool b); // Declare which polarity the decision heuristic should use for a variable. Requires mode 'polarity_user'.
      void    setDecisionVar (Var v, bool b); // Declare if a variable should be eligible for selection in the decision heuristic.
@@ -1077,6 +1135,15 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.h b/core/Solver.
 +    // global learnt clauses by the set of threads they cover (bitmask of
 +    // threads < 63; bit 63: a variable of no single pair, owner -1)
 +    std::map<uint64_t, uint64_t> global_masks;
++    // LAZYPO_RR_SLOTS: owner 10000 + 100*round + thread = a round-robin slot;
++    // learnt clauses by the slots they touch (ring order round*rr_threads+thread):
++    // 0 none, 1 one slot, 2 two adjacent, 3 window of 3, 4 window 4..rr_threads, 5 wider
++    int rr_threads = 0;
++    uint64_t stats_rr[6] = {0, 0, 0, 0, 0, 0};
++    // by threads of the slots: 0 none, 1 one thread, 2 two ring-adjacent, 3 three consecutive, 4 other
++    uint64_t stats_ring[5] = {0, 0, 0, 0, 0};
++    uint64_t stats_ring_orig[5] = {0, 0, 0, 0, 0}; // the same for the input clauses
++    bool ring_orig_done = false;
 +    void setOwner(Var v, int o) { var_owner[v] = o; }
 +    vec<Var>  unbumped_list;
 +    // classes: 0 unlabelled (auxiliary), 1 clock/schedule, 2 rf choice, 3 shared value, 4 local value
@@ -1109,7 +1176,7 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.h b/core/Solver.
  
      // Read state:
      //
-@@ -226,6 +278,8 @@
+@@ -226,6 +287,8 @@
      int       phase_saving;       // Controls the level of phase saving (0=none, 1=limited, 2=full).
      bool      rnd_pol;            // Use random polarities for branching heuristics.
      bool      rnd_init_act;       // Initialize variable activities with a small random value.
@@ -1118,7 +1185,7 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.h b/core/Solver.
      bool      randomizeFirstDescent; // the first decisions (until first cnflict) are made randomly
                                       // Useful for syrup!
      
-@@ -348,6 +402,20 @@
+@@ -348,6 +411,20 @@
      int64_t             simpDB_props;     // Remaining number of propagations that must be made before next execution of 'simplify()'.
      vec<Lit>            assumptions;      // Current set of assumptions provided to solve by the user.
      Heap<VarOrderLt>    order_heap;       // A priority queue of variables ordered with respect to the variable activity.
@@ -1139,7 +1206,7 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.h b/core/Solver.
      double              progress_estimate;// Set by 'search()'.
      bool                remove_satisfied; // Indicates whether possibly inefficient linear scan for satisfied clauses should be performed in 'simplify'.
      vec<unsigned int>   permDiff;           // permDiff[var] contains the current conflict number... Used to count the number of  LBD
-@@ -432,6 +500,7 @@
+@@ -432,6 +509,7 @@
      void     attachClausePurgatory(CRef cr);
      void     removeClause     (CRef cr, bool inPurgatory = false);               // Detach and free a clause.
      bool     locked           (const Clause& c) const; // Returns TRUE if a clause is a reason for some implication in the current state.
@@ -1147,7 +1214,7 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.h b/core/Solver.
      bool     satisfied        (const Clause& c) const; // Returns TRUE if a clause is satisfied in the current state.
  
      template <typename T> unsigned int computeLBD(const T & lits,int end=-1);
-@@ -439,6 +508,129 @@
+@@ -439,6 +517,129 @@
  
      virtual void     relocAll         (ClauseAllocator& to);
  
@@ -1277,7 +1344,7 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.h b/core/Solver.
      // Misc:
      //
      int      decisionLevel    ()      const; // Gives the current decisionlevel.
-@@ -472,20 +664,40 @@
+@@ -472,20 +673,40 @@
  inline int  Solver::level (Var x) const { return vardata[x].level; }
  
  inline void Solver::insertVarOrder(Var x) {
@@ -1322,7 +1389,7 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.h b/core/Solver.
  
  inline void Solver::claDecayActivity() { cla_inc *= (1 / clause_decay); }
  inline void Solver::claBumpActivity (Clause& c) {
-@@ -507,13 +719,20 @@
+@@ -507,13 +728,20 @@
  inline bool     Solver::addClause       (Lit p)                 { add_tmp.clear(); add_tmp.push(p); return addClause_(add_tmp); }
  inline bool     Solver::addClause       (Lit p, Lit q)          { add_tmp.clear(); add_tmp.push(p); add_tmp.push(q); return addClause_(add_tmp); }
  inline bool     Solver::addClause       (Lit p, Lit q, Lit r)   { add_tmp.clear(); add_tmp.push(p); add_tmp.push(q); add_tmp.push(r); return addClause_(add_tmp); }
@@ -1346,9 +1413,9 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.h b/core/Solver.
   }
  inline void     Solver::newDecisionLevel()                      { trail_lim.push(trail.size()); }
  
-diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/SolverTypes.h b/core/SolverTypes.h
+diff -ruN -x '*.o' -x '*.or' -x '*.a' -x '*.d' -x depend.mk a/core/SolverTypes.h b/core/SolverTypes.h
 --- a/core/SolverTypes.h	2021-07-15 01:52:10.000000000 +0200
-+++ b/core/SolverTypes.h	2026-12-01 17:00:27.219634639 +0100
++++ b/core/SolverTypes.h	2026-12-01 09:23:44.536080035 +0100
 @@ -53,7 +53,9 @@
  
  #include <assert.h>
@@ -1425,9 +1492,9 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/SolverTypes.h b/core/So
                  to[cr].setSeen(c.getSeen());
                  if (to[cr].has_extra()) to[cr].calcAbstraction();
              }
-diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Theory.h b/core/Theory.h
+diff -ruN -x '*.o' -x '*.or' -x '*.a' -x '*.d' -x depend.mk a/core/Theory.h b/core/Theory.h
 --- a/core/Theory.h	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/Theory.h	2026-12-01 17:00:27.178491660 +0100
++++ b/core/Theory.h	2026-11-12 22:30:51.474151996 +0100
 @@ -0,0 +1,57 @@
 +/*****************************************************************************
 +Theory.h -- interfaccia DPLL(T) minimale per Glucose.
@@ -1486,9 +1553,9 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Theory.h b/core/Theory.
 +} // namespace Glucose
 +
 +#endif
-diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/mtl/IntTypes.h b/mtl/IntTypes.h
+diff -ruN -x '*.o' -x '*.or' -x '*.a' -x '*.d' -x depend.mk a/mtl/IntTypes.h b/mtl/IntTypes.h
 --- a/mtl/IntTypes.h	2021-07-15 01:52:10.000000000 +0200
-+++ b/mtl/IntTypes.h	2026-12-01 17:00:27.232992558 +0100
++++ b/mtl/IntTypes.h	2026-11-12 22:30:51.475607515 +0100
 @@ -31,7 +31,9 @@
  #else
  
@@ -1499,9 +1566,9 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/mtl/IntTypes.h b/mtl/IntType
  
  #endif
  
-diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/simp/SimpSolver.cc b/simp/SimpSolver.cc
+diff -ruN -x '*.o' -x '*.or' -x '*.a' -x '*.d' -x depend.mk a/simp/SimpSolver.cc b/simp/SimpSolver.cc
 --- a/simp/SimpSolver.cc	2021-07-15 01:52:10.000000000 +0200
-+++ b/simp/SimpSolver.cc	2026-12-01 17:00:27.279607084 +0100
++++ b/simp/SimpSolver.cc	2026-11-12 22:30:51.478611220 +0100
 @@ -713,11 +713,11 @@
      //
  
@@ -1529,9 +1596,9 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/simp/SimpSolver.cc b/simp/Si
  
      cleanUpClauses();
      to.extra_clause_field = ca.extra_clause_field; // NOTE: this is important to keep (or lose) the extra fields.
-diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/simp/SimpSolver.h b/simp/SimpSolver.h
+diff -ruN -x '*.o' -x '*.or' -x '*.a' -x '*.d' -x depend.mk a/simp/SimpSolver.h b/simp/SimpSolver.h
 --- a/simp/SimpSolver.h	2021-07-15 01:52:10.000000000 +0200
-+++ b/simp/SimpSolver.h	2026-12-01 17:00:27.273554464 +0100
++++ b/simp/SimpSolver.h	2026-11-12 22:30:51.478721361 +0100
 @@ -91,6 +91,9 @@
      // Variable mode:
      // 
@@ -1542,9 +1609,9 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/simp/SimpSolver.h b/simp/Sim
      bool    isEliminated(Var v) const;
  
      // Solving:
-diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/utils/ParseUtils.h b/utils/ParseUtils.h
+diff -ruN -x '*.o' -x '*.or' -x '*.a' -x '*.d' -x depend.mk a/utils/ParseUtils.h b/utils/ParseUtils.h
 --- a/utils/ParseUtils.h	2021-07-15 01:52:10.000000000 +0200
-+++ b/utils/ParseUtils.h	2026-12-01 17:00:27.341795658 +0100
++++ b/utils/ParseUtils.h	2026-11-12 22:30:51.479134320 +0100
 @@ -25,7 +25,7 @@
  #include <stdio.h>
  #include <math.h>
@@ -1576,9 +1643,9 @@ diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/utils/ParseUtils.h b/utils/P
  
      int  operator *  () const { return (pos >= size) ? EOF : buf[pos]; }
      void operator ++ ()       { pos++; assureLookahead(); }
-diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/utils/System.h b/utils/System.h
+diff -ruN -x '*.o' -x '*.or' -x '*.a' -x '*.d' -x depend.mk a/utils/System.h b/utils/System.h
 --- a/utils/System.h	2021-07-15 01:52:10.000000000 +0200
-+++ b/utils/System.h	2026-12-01 17:00:27.335417864 +0100
++++ b/utils/System.h	2026-11-12 22:30:51.479252289 +0100
 @@ -60,8 +60,11 @@
  
  // Laurent: I know that this will not compile directly under Windows... sorry for that
