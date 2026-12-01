@@ -21,6 +21,8 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <chrono>
 
 #include <unordered_set>
+#include <util/clause_order.h>
+#include <util/find_symbols.h>
 #include <util/std_expr.h>
 #include <util/find_symbols.h>
 #include <util/byte_operators.h>
@@ -30,6 +32,8 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/ssa_expr.h>
 #include <algorithm>
 #include <vector>
+#include <map>
+#include <set>
 #include "ssa_step.h"
 
 static std::function<void(solver_hardnesst &)>
@@ -360,6 +364,7 @@ void symex_target_equationt::convert_without_assertions(
 
 void symex_target_equationt::convert(decision_proceduret &decision_procedure)
 {
+  compute_clause_keys();
   // Mark before either conversion pass runs: the POR/canonicality categories
   // are deliberately skipped by convert_constraints and placed by a later
   // pass, and both test !step.ignore.
@@ -382,6 +387,7 @@ void symex_target_equationt::convert_assignments(
   std::size_t step_index = 0;
   for(auto &step : SSA_steps)
   {
+    set_clause_key(step);
     if(step.is_assignment() && !step.ignore && !step.converted)
     {
       log.conditional_output(log.debug(), [&step](messaget::mstreamt &mstream) {
@@ -404,6 +410,7 @@ void symex_target_equationt::convert_decls(
   std::size_t step_index = 0;
   for(auto &step : SSA_steps)
   {
+    set_clause_key(step);
     if(step.is_decl() && !step.ignore && !step.converted)
     {
       // The result is not used, these have no impact on
@@ -425,6 +432,7 @@ void symex_target_equationt::convert_guards(
   std::size_t step_index = 0;
   for(auto &step : SSA_steps)
   {
+    set_clause_key(step);
     if(step.ignore)
       step.guard_handle = false_exprt();
     else
@@ -448,6 +456,7 @@ void symex_target_equationt::convert_assumptions(
   std::size_t step_index = 0;
   for(auto &step : SSA_steps)
   {
+    set_clause_key(step);
     if(step.is_assume())
     {
       if(step.ignore)
@@ -476,6 +485,7 @@ void symex_target_equationt::convert_goto_instructions(
   std::size_t step_index = 0;
   for(auto &step : SSA_steps)
   {
+    set_clause_key(step);
     if(step.is_goto())
     {
       if(step.ignore)
@@ -503,6 +513,7 @@ void symex_target_equationt::convert_constraints(
   std::size_t step_index = 0;
   for(auto &step : SSA_steps)
   {
+    set_clause_key(step);
     // The canonicality constraints are left to convert_canonical_constraints.
     // The windowed encoding's support structure ("por range", "por
     // first-read") is converted here, next to the exec literals it depends
@@ -539,6 +550,7 @@ void symex_target_equationt::convert_canonical_constraints(
   std::size_t step_index = 0;
   for(auto &step : SSA_steps)
   {
+    set_clause_key(step);
     if(step.is_constraint() && !step.ignore && !step.converted
        && (step.comment == "atomic_block_canonical"
            || step.comment == "abr"
@@ -583,6 +595,7 @@ void symex_target_equationt::convert_assertions(
     std::size_t step_index = 0;
     for(auto &step : SSA_steps)
     {
+      set_clause_key(step);
       // hide already converted assertions in the error trace
       if(step.is_assert() && step.converted)
         step.hidden = true;
@@ -621,6 +634,7 @@ void symex_target_equationt::convert_assertions(
 
   for(auto &step : SSA_steps)
   {
+    set_clause_key(step);
     // hide already converted assertions in the error trace
     if(step.is_assert() && step.converted)
       step.hidden = true;
@@ -685,6 +699,7 @@ void symex_target_equationt::convert_function_calls(
   std::size_t step_index = 0;
   for(auto &step : SSA_steps)
   {
+    set_clause_key(step);
     if(!step.ignore)
     {
       and_exprt::operandst conjuncts;
@@ -727,6 +742,7 @@ void symex_target_equationt::convert_io(decision_proceduret &decision_procedure)
   std::size_t step_index = 0;
   for(auto &step : SSA_steps)
   {
+    set_clause_key(step);
     if(!step.ignore)
     {
       and_exprt::operandst conjuncts;
@@ -793,4 +809,243 @@ void symex_target_equationt::output(std::ostream &out) const
     step.output(out);
     out << "--------------\n";
   }
+}
+
+void symex_target_equationt::compute_clause_keys()
+{
+  clause_keys.clear();
+  constraint_location.clear();
+  // LAZYPO_SPLIT_LOCATION: a constraint whose event symbols all name one shared
+  // location (x#3, x#3$rclk$8 -> x) gets origin 1000 + that location's index;
+  // several locations, or none: -1. Guards, choice and spawn symbols are neutral.
+  // LAZYPO_SPLIT_PAIR: a constraint's origin is the set of threads of the
+  // events it relates (symbols defined by those threads' steps; a clock symbol
+  // stands for its event): one thread t -> t; two threads t < u -> the pair
+  // 3000 + 100t + u; three or more -> -1 (global); none -> -1.
+  if(getenv("LAZYPO_SPLIT_PAIR") != nullptr)
+  {
+    // the initial state -- what main writes before it creates any thread -- is
+    // common knowledge, ordered before everything: it links no components, so its
+    // symbols get no thread (LAZYPO_SPLIT_PAIR_WITH_INIT keeps them as thread 0)
+    static const bool with_init = getenv("LAZYPO_SPLIT_PAIR_WITH_INIT") != nullptr;
+    // LAZYPO_OBSERVER: main's steps after its last thread creation (joins, the
+    // final check) observe the result and link no components either
+    static const bool observer = getenv("LAZYPO_OBSERVER") != nullptr;
+    const SSA_stept *last_spawn = nullptr;
+    for(const auto &step : SSA_steps)
+      if(step.is_spawn() && step.source.thread_nr == 0)
+        last_spawn = &step;
+    std::unordered_map<irep_idt, unsigned> thread_of;
+    bool spawned = false, after_last_spawn = false;
+    for(const auto &step : SSA_steps)
+    {
+      if(step.is_spawn())
+        spawned = true;
+      if(&step == last_spawn)
+        after_last_spawn = true;
+      if(step.ssa_lhs.is_not_nil() && !step.is_constraint())
+      {
+        if(!with_init && !spawned && step.source.thread_nr == 0)
+          continue;
+        if(observer && after_last_spawn && step.source.thread_nr == 0)
+          continue;
+        thread_of[step.ssa_lhs.get_identifier()] = step.source.thread_nr;
+      }
+    }
+    // the threads of an event symbol (a clock stands for its event)
+    auto event_thread = [&](const irep_idt &id, unsigned &t) {
+      std::string n = id2string(id);
+      for(const char *suffix : {"$wclk$", "$rclk$"})
+      {
+        const auto p = n.find(suffix);
+        if(p != std::string::npos)
+          n = n.substr(0, p);
+      }
+      const auto it = thread_of.find(n);
+      if(it == thread_of.end())
+        return false;
+      t = it->second;
+      return true;
+    };
+    // a read-from or write-order choice belongs to the threads of the events
+    // that the constraints defining it relate (rf(r, w): r's and w's threads);
+    // a constraint naming only choices then gets the union of those threads
+    std::unordered_map<irep_idt, std::set<unsigned>> choice_threads;
+    for(const auto &step : SSA_steps)
+    {
+      if(!step.is_constraint())
+        continue;
+      find_symbols_sett symbols;
+      find_symbols(step.cond_expr, symbols);
+      std::set<unsigned> threads;
+      std::vector<irep_idt> choices;
+      for(const auto &id : symbols)
+      {
+        unsigned t;
+        if(id2string(id).rfind("memory_model::choice_", 0) == 0)
+          choices.push_back(id);
+        else if(event_thread(id, t))
+          threads.insert(t);
+      }
+      // only the constraint that defines the choice: rf/rfi for rf(r, w),
+      // ws for a write order -- they relate exactly the two events
+      const bool defining =
+        step.comment == "rf" || step.comment == "rfi" || step.comment == "ws";
+      if(defining && choices.size() == 1 && !threads.empty())
+        choice_threads[choices.front()].insert(threads.begin(), threads.end());
+    }
+    std::map<int, std::size_t> census;
+    for(const auto &step : SSA_steps)
+    {
+      if(!step.is_constraint())
+        continue;
+      find_symbols_sett symbols;
+      find_symbols(step.cond_expr, symbols);
+      std::set<unsigned> threads;
+      for(const auto &id : symbols)
+      {
+        const auto c = choice_threads.find(id);
+        if(c != choice_threads.end())
+        {
+          threads.insert(c->second.begin(), c->second.end());
+          continue;
+        }
+        std::string n = id2string(id);
+        for(const char *suffix : {"$wclk$", "$rclk$"})
+        {
+          const auto p = n.find(suffix);
+          if(p != std::string::npos)
+            n = n.substr(0, p);
+        }
+        const auto it = thread_of.find(n);
+        if(it != thread_of.end())
+          threads.insert(it->second);
+      }
+      int origin = -1;
+      if(threads.size() == 1)
+        origin = (int)*threads.begin();
+      else if(threads.size() == 2)
+        origin = 3000 + 100 * (int)*threads.begin() + (int)*threads.rbegin();
+      constraint_location[&step] = origin;
+      ++census[origin];
+      if(getenv("LAZYPO_PROBE_LIST") != nullptr)
+        std::cerr << "pair-origin " << origin << " " << step.comment << "\n";
+    }
+  }
+  else
+  // LAZYPO_SPLIT_CATEGORY: the origin of a constraint is 2000 + the index of
+  // its category (its comment: po, rf, fr, ws, ...), to measure each share
+  if(getenv("LAZYPO_SPLIT_CATEGORY") != nullptr)
+  {
+    std::map<std::string, int> index;
+    for(const auto &step : SSA_steps)
+    {
+      if(!step.is_constraint())
+        continue;
+      const auto ins = index.emplace(step.comment, (int)index.size());
+      constraint_location[&step] = 2000 + ins.first->second;
+      if(ins.second)
+        std::cerr << "category " << 2000 + ins.first->second << " " << step.comment
+                  << "\n";
+    }
+  }
+  else if(getenv("LAZYPO_SPLIT_LOCATION") != nullptr)
+  {
+    std::map<std::string, int> index;
+    for(const auto &step : SSA_steps)
+    {
+      if(!step.is_constraint())
+        continue;
+      find_symbols_sett symbols;
+      find_symbols(step.cond_expr, symbols);
+      std::string loc;
+      bool multi = false;
+      for(const auto &id : symbols)
+      {
+        const std::string n = id2string(id);
+        if(n.find("spwnclk") != std::string::npos || n.find("guard") != std::string::npos ||
+           n.rfind("memory_model::", 0) == 0 || n.rfind("goto_symex::", 0) == 0)
+          continue;
+        const auto h = n.find('#');
+        if(h == std::string::npos)
+          continue;
+        const std::string base = n.substr(0, h);
+        if(loc.empty())
+          loc = base;
+        else if(loc != base)
+          multi = true;
+      }
+      if(loc.empty() || multi)
+      {
+        if(getenv("LAZYPO_PROBE_LIST") != nullptr)
+          std::cerr << "unlocated " << (multi ? "multi " : "none ") << step.comment << "\n";
+        continue;
+      }
+      const auto ins = index.emplace(loc, (int)index.size());
+      constraint_location[&step] = 1000 + ins.first->second;
+      if(getenv("LAZYPO_PROBE_LIST") != nullptr && ins.second)
+        std::cerr << "location " << 1000 + ins.first->second << " " << loc << "\n";
+    }
+  }
+  if(!clause_order::enabled())
+    return;
+  // a statement's key is its position; a constraint's is just after the last
+  // statement defining a symbol it mentions (a clock symbol stands for its
+  // event's SSA name), or its own position when it mentions none
+  std::unordered_map<irep_idt, double> defined_at;
+  double i = 0;
+  for(const auto &step : SSA_steps)
+  {
+    clause_keys[&step] = i;
+    if(step.ssa_lhs.is_not_nil())
+      defined_at[step.ssa_lhs.get_identifier()] = i;
+    i += 1;
+  }
+  for(const auto &step : SSA_steps)
+  {
+    if(!step.is_constraint())
+      continue;
+    // LAZYPO_INTERLEAVE=first: just after the FIRST statement defining a
+    // symbol it mentions, instead of the last
+    static const bool first = [] {
+      const char *v = getenv("LAZYPO_INTERLEAVE");
+      return v != nullptr && std::string(v) == "first";
+    }();
+    double anchor = -1;
+    find_symbols_sett symbols;
+    find_symbols(step.cond_expr, symbols);
+    for(const auto &id : symbols)
+    {
+      std::string name = id2string(id);
+      for(const char *suffix : {"$wclk$", "$rclk$", "$spwnclk$"})
+      {
+        const auto p = name.find(suffix);
+        if(p != std::string::npos)
+          name = name.substr(0, p);
+      }
+      const auto it = defined_at.find(name);
+      if(
+        it != defined_at.end() &&
+        (anchor < 0 || (first ? it->second < anchor : it->second > anchor)))
+        anchor = it->second;
+    }
+    if(anchor >= 0)
+      clause_keys[&step] = anchor + 0.5;
+  }
+}
+
+void symex_target_equationt::set_clause_key(const SSA_stept &step) const
+{
+  clause_order::por =
+    step.is_constraint() && step.comment.rfind("clock-por", 0) == 0;
+  clause_order::thread = step.is_constraint() ? -1 : (int)step.source.thread_nr;
+  if(step.is_constraint())
+  {
+    const auto it = constraint_location.find(&step);
+    if(it != constraint_location.end())
+      clause_order::thread = it->second;
+  }
+  const auto it = clause_keys.find(&step);
+  if(it != clause_keys.end())
+    clause_order::key = it->second;
 }

@@ -1,6 +1,6 @@
-diff -ruN a/core/ShadowTheory.h b/core/ShadowTheory.h
+diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/ShadowTheory.h b/core/ShadowTheory.h
 --- a/core/ShadowTheory.h	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/ShadowTheory.h	2026-09-21 13:30:58.787178815 +0200
++++ b/core/ShadowTheory.h	2026-12-01 17:00:27.197392468 +0100
 @@ -0,0 +1,124 @@
 +/*****************************************************************************
 +ShadowTheory.h -- teoria di validazione per l'impalcatura DPLL(T).
@@ -126,9 +126,9 @@ diff -ruN a/core/ShadowTheory.h b/core/ShadowTheory.h
 +} // namespace Glucose
 +
 +#endif
-diff -ruN a/core/Solver.cc b/core/Solver.cc
---- a/core/Solver.cc	2026-09-21 13:30:58.794399682 +0200
-+++ b/core/Solver.cc	2026-09-21 13:30:58.797334222 +0200
+diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.cc b/core/Solver.cc
+--- a/core/Solver.cc	2021-07-15 01:52:10.000000000 +0200
++++ b/core/Solver.cc	2026-12-01 17:00:27.206569036 +0100
 @@ -51,6 +51,8 @@
  
  #include "utils/System.h"
@@ -138,48 +138,85 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
  #include "core/Solver.h"
  #include "core/Constants.h"
  #include"simp/SimpSolver.h"
-@@ -178,6 +180,10 @@
+@@ -147,6 +149,7 @@
+ , phase_saving(opt_phase_saving)
+ , rnd_pol(false)
+ , rnd_init_act(opt_rnd_init_act)
++, near_tie_eps(0)
+ , randomizeFirstDescent(false)
+ , garbage_frac(opt_garbage_frac)
+ , certifiedOutput(NULL)
+@@ -178,6 +181,13 @@
  , simpDB_assigns(-1)
  , simpDB_props(0)
  , order_heap(VarOrderLt(activity))
 +, por_order_heap(VarOrderLt(activity))
++, clock_heap(VarOrderLt(activity))
++, clock_first_enabled(getenv("LAZYPO_CLOCK_FIRST") != NULL)
++, clock_boost(getenv("LAZYPO_CLOCK_BOOST") ? atof(getenv("LAZYPO_CLOCK_BOOST")) : 1.0)
 +, stats_por_fallback_decisions(0)
 +, stats_por_decisions(0)
 +, cs_first_enabled(getenv("LAZYPO_NO_CS_FIRST") == NULL)
  , progress_estimate(0)
  , remove_satisfied(true)
  ,lastLearntClause(CRef_Undef)
-@@ -263,6 +269,10 @@
+@@ -231,6 +241,7 @@
+ , phase_saving(s.phase_saving)
+ , rnd_pol(s.rnd_pol)
+ , rnd_init_act(s.rnd_init_act)
++, near_tie_eps(s.near_tie_eps)
+ , randomizeFirstDescent(s.randomizeFirstDescent)
+ , garbage_frac(s.garbage_frac)
+ , certifiedOutput(NULL)
+@@ -263,6 +274,13 @@
  , simpDB_assigns(s.simpDB_assigns)
  , simpDB_props(s.simpDB_props)
  , order_heap(VarOrderLt(activity))
 +, por_order_heap(VarOrderLt(activity))
++, clock_heap(VarOrderLt(activity))
++, clock_first_enabled(getenv("LAZYPO_CLOCK_FIRST") != NULL)
++, clock_boost(getenv("LAZYPO_CLOCK_BOOST") ? atof(getenv("LAZYPO_CLOCK_BOOST")) : 1.0)
 +, stats_por_fallback_decisions(0)
 +, stats_por_decisions(0)
 +, cs_first_enabled(getenv("LAZYPO_NO_CS_FIRST") == NULL)
  , progress_estimate(s.progress_estimate)
  , remove_satisfied(s.remove_satisfied)
  ,lastLearntClause(CRef_Undef)
-@@ -302,6 +312,8 @@
+@@ -302,6 +320,12 @@
      s.decision.memCopyTo(decision);
      s.trail.memCopyTo(trail);
      s.order_heap.copyTo(order_heap);
 +    s.por_var.memCopyTo(por_var);
++    s.probe_class.memCopyTo(probe_class);
++    s.unbumped.memCopyTo(unbumped);
++    s.var_owner.memCopyTo(var_owner);
 +    s.por_order_heap.copyTo(por_order_heap);
++    s.clock_heap.copyTo(clock_heap);
      s.clauses.memCopyTo(clauses);
      s.learnts.memCopyTo(learnts);
      s.permanentLearnts.memCopyTo(permanentLearnts);
-@@ -386,6 +398,9 @@
+@@ -386,6 +410,12 @@
      polarity.push(sign);
      forceUNSAT.push(0);
      decision.push();
 +    // Default to ordinary; the frontend tags POR variables explicitly. Must be
 +    // pushed before setDecisionVar, which routes the variable to a heap.
 +    por_var.push(0);
++    probe_class.push(0);
++    unbumped.push(0);
++    var_owner.push(-2);
      trail.capacity(v + 1);
      setDecisionVar(v, dvar);
      return v;
-@@ -668,6 +683,11 @@
+@@ -452,6 +482,7 @@
+         return ok = (propagate() == CRef_Undef);
+     } else {
+         CRef cr = ca.alloc(ps, false);
++        ca[cr].setPOR(next_clause_por);
+         clauses.push(cr);
+         attachClause(cr);
+     }
+@@ -668,6 +699,11 @@
          qhead = trail_lim[level];
          trail.shrink(trail.size() - trail_lim[level]);
          trail_lim.shrink(trail_lim.size() - level);
@@ -191,11 +228,24 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
      }
  }
  
-@@ -678,15 +698,19 @@
+@@ -678,15 +714,32 @@
  Lit Solver::pickBranchLit() {
      Var next = var_Undef;
  
 -    // Random decision:
++    // LAZYPO_CLOCK_FIRST (with LAZYPO_PROBE_CLASSES): decide the clock bits
++    // before anything else, most active first, with the saved phase
++    // (measurement: schedule first, then data). Stale entries are skipped.
++    if(clock_first_enabled) {
++        while(!clock_heap.empty()) {
++            const Var v = clock_heap.removeMin();
++            if(value(v) == l_Undef && decision[v] && probe_class[v] == 1) {
++                stats_probe_dec[1]++;
++                return mkLit(v, polarity[v]);
++            }
++        }
++    }
++
 +    // Random decision: ordinary tier only, so that POR variables never displace
 +    // ordinary candidates.
      if(((randomizeFirstDescent && conflicts == 0) || drand(random_seed) < random_var_freq) && !order_heap.empty()) {
@@ -215,11 +265,28 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
          if(order_heap.empty()) {
              next = var_Undef;
              break;
-@@ -694,16 +718,44 @@
+@@ -694,16 +747,62 @@
              next = order_heap.removeMin();
          }
  
 -    if(randomize_on_restarts && !fixed_randomize_on_restarts && newDescent && (decisionLevel() % 2 == 0)) {
++    // Near-ties: the best candidate and up to 15 more whose activity is within
++    // near_tie_eps of it; one of them at random, the others back in the heap.
++    if(next != var_Undef && near_tie_eps > 0) {
++        Var cands[16]; int n = 0;
++        cands[n++] = next;
++        const double floor_act = activity[next] * (1 - near_tie_eps);
++        while(n < 16 && !order_heap.empty()) {
++            const Var v = order_heap.removeMin();
++            if(value(v) != l_Undef || !decision[v] || (por_var[v] && cs_first_enabled)) continue;
++            if(activity[v] < floor_act) { insertVarOrder(v); break; }
++            cands[n++] = v;
++        }
++        const int pick = (int)(drand(random_seed) * n);
++        next = cands[pick < n ? pick : n - 1];
++        for(int i = 0; i < n; i++) if(cands[i] != next) insertVarOrder(cands[i]);
++    }
++
 +    // Fallback tier: decide POR variables only once no ordinary variable is
 +    // eligible. This keeps the search complete -- without it the solver could
 +    // run out of decision candidates while POR clauses still have unassigned
@@ -258,11 +325,53 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
 +    // is that POR tags are forced by unit propagation and never branched on.
 +    // With CS-first off it measures how much branching the tags actually attract.
 +    if(por_var[next]) stats_por_decisions++;
++    stats_probe_dec[(int)probe_class[next]]++;
 +
      if(forceUnsatOnNewDescent && newDescent) {
          if(forceUNSAT[next] != 0)
              return mkLit(next, forceUNSAT[next] < 0);
-@@ -801,7 +853,12 @@
+@@ -741,9 +840,12 @@
+     //
+     out_learnt.push(); // (leave room for the asserting literal)
+     int index = trail.size() - 1;
++    bool used_por = false;
+     do {
+         assert(confl != CRef_Undef); // (otherwise should be UIP)
+         Clause &c = ca[confl];
++        if(c.isPOR() && !c.learnt()) { used_por = true; stats_por_reasons++; }
++        if(c.learnt()) stats_learnt_uses[c.isPOR() ? 1 : 0]++;
+         // Special case for binary clauses
+         // The first one has to be SAT
+         if(p != lit_Undef && c.size() == 2 && value(c[0]) == l_False) {
+@@ -784,14 +886,25 @@
+         }
+ 
+ 
++        // LAZYPO_POR_NOBUMP: a POR clause takes part in the analysis (and so in
++        // the learnt clause) but gives its variables no activity; a variable also
++        // met in an ordinary clause of the same analysis is bumped once then.
++        static const bool por_nobump = getenv("LAZYPO_POR_NOBUMP") != NULL;
++        const bool quiet = por_nobump && c.isPOR() && !c.learnt();
+         for(int j = (p == lit_Undef) ? 0 : 1; j < c.size(); j++) {
+             Lit q = c[j];
+ 
++            if(por_nobump && !quiet && seen[var(q)] && unbumped[var(q)]) {
++                unbumped[var(q)] = 0;
++                varBumpActivity(var(q));
++            }
+             if(!seen[var(q)]) {
+                 if(level(var(q)) == 0) {
+                 } else { // Here, the old case
+-                    if(!isSelector(var(q)))
+-                        varBumpActivity(var(q));
++                    if(!isSelector(var(q))) {
++                        if(quiet) { unbumped[var(q)] = 1; unbumped_list.push(var(q)); }
++                        else varBumpActivity(var(q));
++                    }
+ 
+                     // This variable was responsible for a conflict,
+                     // consider it as a UNSAT assignation for this literal
+@@ -801,7 +914,12 @@
                      if(level(var(q)) >= decisionLevel()) {
                          pathC++;
                          // UPDATEVARACTIVITY trick (see competition'09 companion paper)
@@ -276,7 +385,7 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
                              lastDecisionLevel.push(q);
                      } else {
                          if(isSelector(var(q))) {
-@@ -818,7 +875,7 @@
+@@ -818,11 +936,12 @@
          while (!seen[var(trail[index--])]);
          p = trail[index + 1];
          //stats[sumRes]++;
@@ -285,7 +394,12 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
          seen[var(p)] = 0;
          pathC--;
  
-@@ -849,7 +906,7 @@
+     } while(pathC > 0);
++    if(used_por) stats_conflicts_with_por++;
+     out_learnt[0] = ~p;
+ 
+     // Simplify conflict clause:
+@@ -849,7 +968,7 @@
              if(reason(x) == CRef_Undef)
                  out_learnt[j++] = out_learnt[i];
              else {
@@ -294,7 +408,15 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
                  // Thanks to Siert Wieringa for this bug fix!
                  for(int k = ((c.size() == 2) ? 0 : 1); k < c.size(); k++)
                      if(!seen[var(c[k])] && level(var(c[k])) > 0) {
-@@ -908,7 +965,8 @@
+@@ -902,13 +1021,16 @@
+ #endif
+     szWithoutSelectors = out_learnt.size();
+ 
++    for(int i = 0; i < unbumped_list.size(); i++) unbumped[unbumped_list[i]] = 0;
++    unbumped_list.clear();
+     // Compute LBD
+     lbd = computeLBD(out_learnt, out_learnt.size() - selectors.size());
+ 
      // UPDATEVARACTIVITY trick (see competition'09 companion paper)
      if(lastDecisionLevel.size() > 0) {
          for(int i = 0; i < lastDecisionLevel.size(); i++) {
@@ -304,7 +426,7 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
                  varBumpActivity(var(lastDecisionLevel[i]));
          }
          lastDecisionLevel.clear();
-@@ -929,7 +987,10 @@
+@@ -929,7 +1051,10 @@
      int top = analyze_toclear.size();
      while(analyze_stack.size() > 0) {
          assert(reason(var(analyze_stack.last())) != CRef_Undef);
@@ -316,7 +438,7 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
          analyze_stack.pop(); //
          if(c.size() == 2 && value(c[0]) == l_False) {
              assert(value(c[1]) == l_True);
-@@ -985,7 +1046,8 @@
+@@ -985,7 +1110,8 @@
                  assert(level(x) > 0);
                  out_conflict.push(~trail[i]);
              } else {
@@ -326,25 +448,43 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
                  //                for (int j = 1; j < c.size(); j++) Minisat (glucose 2.0) loop
                  // Bug in case of assumptions due to special data structures for Binary.
                  // Many thanks to Sam Bayless (sbayless@cs.ubc.ca) for discover this bug.
-@@ -1303,11 +1365,14 @@
+@@ -1269,7 +1395,11 @@
+ 
+     for(i = j = 0; i < learnts.size(); i++) {
+         Clause &c = ca[learnts[i]];
+-        if(c.lbd() > 2 && c.size() > 2 && c.canBeDel() && !locked(c) && (i < limit)) {
++        // LAZYPO_KEEP_SHARED: never delete a learnt clause about shared state
++        static const bool keep_shared = getenv("LAZYPO_KEEP_SHARED") != NULL;
++        if(c.lbd() > 2 && c.size() > 2 && c.canBeDel() && !locked(c) && (i < limit) &&
++           !(keep_shared && c.isPOR())) {
++            stats_learnt_removed[c.isPOR() ? 1 : 0]++;
+             removeClause(learnts[i]);
+             stats[nbRemovedClauses]++;
+         }
+@@ -1303,11 +1433,19 @@
  
  
  void Solver::rebuildOrderHeap() {
 -    vec <Var> vs;
-+    vec <Var> vs, por_vs;
++    vec <Var> vs, por_vs, clock_vs;
      for(Var v = 0; v < nVars(); v++)
 -        if(decision[v] && value(v) == l_Undef)
 -            vs.push(v);
 +        if(decision[v] && value(v) == l_Undef) {
-+            if(por_var[v] && cs_first_enabled) por_vs.push(v);
++            if(clock_first_enabled && probe_class[v] == 1) clock_vs.push(v);
++            else if(por_var[v] && cs_first_enabled) por_vs.push(v);
 +            else                                vs.push(v);
 +        }
      order_heap.build(vs);
 +    por_order_heap.build(por_vs);
++    // insert one by one: build() assumes an index table already sized, which
++    // the clock heap lacks when clocks-first is switched on mid-search
++    clock_heap.clear();
++    for(int i = 0; i < clock_vs.size(); i++) clock_heap.insert(clock_vs[i]);
  
  }
  
-@@ -1460,6 +1525,386 @@
+@@ -1460,6 +1598,386 @@
  |    all variables are decision variables, this means that the clause set is satisfiable. 'l_False'
  |    if the clause set is unsatisfiable. 'l_Undef' if the bound on number of conflicts is reached.
  |________________________________________________________________________________________________@*/
@@ -731,7 +871,7 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
  lbool Solver::search(int nof_conflicts) {
      assert(ok);
      int backtrack_level;
-@@ -1478,7 +1923,23 @@
+@@ -1478,7 +1996,23 @@
                  return l_False;
  
          }
@@ -756,7 +896,103 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
  
          if(confl != CRef_Undef) {
              newDescent = false;
-@@ -1645,6 +2106,15 @@
+@@ -1495,6 +2029,37 @@
+             conflicts++;
+             conflictC++;
+             conflictsRestarts++;
++            // LAZYPO_PROBE_TRACE: the probe counters every 20000 conflicts, to
++            // follow a run that does not finish (measurement only)
++            {
++                static const bool probe_trace = getenv("LAZYPO_PROBE_TRACE") != nullptr;
++                if(probe_trace && conflicts % 20000 == 0)
++                    fprintf(stderr, "probe-trace conflicts %llu decisions %llu/%llu/%llu learnts-with %llu/%llu/%llu restarts %llu\n",
++                        (unsigned long long)conflicts,
++                        (unsigned long long)stats_probe_dec[0], (unsigned long long)stats_probe_dec[1], (unsigned long long)stats_probe_dec[2],
++                        (unsigned long long)stats_probe_learnts[0], (unsigned long long)stats_probe_learnts[1], (unsigned long long)stats_probe_learnts[2],
++                        (unsigned long long)starts);
++            }
++            // LAZYPO_ADAPTIVE_CLOCKS=t (with LAZYPO_PROBE_CLASSES): every 20000
++            // conflicts, if fewer than a fraction t of the clauses learnt in the
++            // window mention a clock bit, the search is stuck in one schedule:
++            // switch to deciding clock bits first (once).
++            {
++                static const char *adapt = getenv("LAZYPO_ADAPTIVE_CLOCKS");
++                static uint64_t prev_with_clock = 0;
++                if(adapt != NULL && !clock_first_enabled && conflicts % 20000 == 0) {
++                    const uint64_t with_clock = stats_probe_learnts[1] - prev_with_clock;
++                    const double frac = with_clock / 20000.0;
++                    prev_with_clock = stats_probe_learnts[1];
++                    if(frac < atof(adapt)) {
++                        clock_first_enabled = true;
++                        rebuildOrderHeap();
++                        stats_adaptive_switch_at = conflicts;
++                        fprintf(stderr, "adaptive: clocks in %.3f of learnts at %llu conflicts: clocks first from now\n",
++                                frac, (unsigned long long)conflicts);
++                    }
++                }
++            }
+             if(conflicts % 5000 == 0 && var_decay < max_var_decay)
+                 var_decay += 0.01;
+ 
+@@ -1531,6 +2096,49 @@
+             selectors.clear();
+ 
+             analyze(confl, learnt_clause, selectors, backtrack_level, nblevels, szWithoutSelectors);
++            {
++                bool in_class[5] = {false, false, false, false, false};
++                for(int i = 0; i < learnt_clause.size(); i++) {
++                    const int c = probe_class[var(learnt_clause[i])];
++                    stats_probe_lits[c]++;
++                    in_class[c] = true;
++                }
++                for(int c = 0; c < 5; c++)
++                    if(in_class[c]) stats_probe_learnts[c]++;
++                // shared = some shared-state literal (classes 1-3) and no local value
++                // (class 4); auxiliary variables (class 0) do not count either way.
++                // LAZYPO_SHARED_ANY: any shared literal, locals allowed
++                static const bool shared_any = getenv("LAZYPO_SHARED_ANY") != NULL;
++                {
++                    int t = -3; bool iface_only = true, local = true;
++                    for(int i = 0; i < learnt_clause.size(); i++) {
++                        const int o = var_owner[var(learnt_clause[i])];
++                        if(o != -1) iface_only = false;
++                        if(o < 0) local = false;
++                        else if(t == -3) t = o;
++                        else if(t != o) local = false;
++                    }
++                    stats_split[local ? 0 : iface_only ? 1 : 2]++;
++                    // pair view: the threads its variables' owners cover
++                    uint64_t mask = 0;
++                    for(int i = 0; i < learnt_clause.size(); i++) {
++                        const int o = var_owner[var(learnt_clause[i])];
++                        if(o == -2 || o == -5) continue; // unseen, common
++                        if(o < 0) { mask |= 1ULL << 63; continue; }
++                        if(o >= 3000 && o < 4000) {
++                            mask |= 1ULL << ((o - 3000) / 100 % 63);
++                            mask |= 1ULL << ((o - 3000) % 100 % 63);
++                        } else mask |= 1ULL << (o % 63);
++                    }
++                    const int nthreads = __builtin_popcountll(mask & ~(1ULL << 63));
++                    const bool global = (mask >> 63) || nthreads > 2;
++                    stats_pair[global ? 2 : (nthreads <= 1 ? 0 : 1)]++;
++                    if(global) global_masks[mask]++;
++                }
++                last_learnt_shared = shared_any ? (in_class[1] || in_class[2] || in_class[3])
++                                                : (!in_class[4] && (in_class[1] || in_class[2] || in_class[3]));
++                stats_learnt_made[last_learnt_shared ? 1 : 0]++;
++            }
+ 
+             lbdQueue.push(nblevels);
+             sumLBD += nblevels;
+@@ -1565,6 +2173,7 @@
+                     stats[nbPermanentLearnts]++;
+                 } else {
+                     cr = ca.alloc(learnt_clause, true);
++                    ca[cr].setPOR(last_learnt_shared);
+                     ca[cr].setLBD(nblevels);
+                     ca[cr].setOneWatched(false);
+                     learnts.push(cr);
+@@ -1645,6 +2254,15 @@
                  decisions++;
                  next = pickBranchLit();
                  if(next == lit_Undef) {
@@ -772,7 +1008,7 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
  		  if (verbosity > 0) printf("c last restart ## conflicts  :  %d %d \n", conflictC, decisionLevel());
  		  // Model found:
  		  return l_True;
-@@ -1946,7 +2416,8 @@
+@@ -1946,7 +2564,8 @@
      for(int i = 0; i < trail.size(); i++) {
          Var v = var(trail[i]);
  
@@ -782,7 +1018,7 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
              ca.reloc(vardata[v].reason, to);
      }
  
-@@ -1972,6 +2443,12 @@
+@@ -1972,6 +2591,12 @@
      // Initialize the next region to a size corresponding to the estimated utilization degree. This
      // is not precise but should avoid some unnecessary reallocations for the new region:
      ClauseAllocator to(ca.size() - ca.wasted());
@@ -795,18 +1031,19 @@ diff -ruN a/core/Solver.cc b/core/Solver.cc
      relocAll(to);
      if(verbosity >= 2)
          printf("|  Garbage collection:   %12d bytes => %12d bytes             |\n",
-diff -ruN a/core/Solver.h b/core/Solver.h
---- a/core/Solver.h	2026-09-21 13:30:58.803321917 +0200
-+++ b/core/Solver.h	2026-09-21 13:30:58.804743751 +0200
-@@ -58,6 +58,7 @@
+diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Solver.h b/core/Solver.h
+--- a/core/Solver.h	2021-07-15 01:52:10.000000000 +0200
++++ b/core/Solver.h	2026-12-01 17:00:27.211381378 +0100
+@@ -58,6 +58,8 @@
  #include "core/Constants.h"
  #include "mtl/Clone.h"
  #include "core/SolverStats.h"
 +#include "core/Theory.h"
++#include <map>
  
  
  namespace Glucose {
-@@ -94,7 +95,11 @@
+@@ -94,7 +96,11 @@
  //=================================================================================================
  // Solver -- the main class:
  
@@ -819,12 +1056,48 @@ diff -ruN a/core/Solver.h b/core/Solver.h
  
      friend class SolverConfiguration;
  
-@@ -153,6 +158,16 @@
+@@ -153,6 +159,52 @@
      // 
      void    setPolarity    (Var v, bool b); // Declare which polarity the decision heuristic should use for a variable. Requires mode 'polarity_user'.
      void    setDecisionVar (Var v, bool b); // Declare if a variable should be eligible for selection in the decision heuristic.
 +    int     disableNonModuleDecisions();   // Master side: stop deciding variables that occur in no clause of this module.
 +    void    setPORVar      (Var v, bool is_por); // Classify a variable as POR-introduced (fallback decision tier).
++    // Measurement only (LAZYPO_PROBE_CLASSES): a class per variable (0 other,
++    // 1 clock bit, 2 read-from choice) and, per class, the decisions landing on
++    // it, the literals in learnt clauses and the learnt clauses mentioning it.
++    // Branching is not affected.
++    vec<char> probe_class;
++    vec<char> unbumped;     // LAZYPO_POR_NOBUMP: seen only through POR clauses so far
++    // LAZYPO_THREAD_SPLIT (measurement): owner thread of each variable (-1
++    // interface, -2 unknown) and the learnt clauses by kind: local to one
++    // thread, interface-only, mixed
++    vec<int> var_owner;
++    uint64_t stats_split[3] = {0, 0, 0};
++    uint64_t stats_pair[3] = {0, 0, 0}; // learnt: thread-local, pair-local, global
++    // global learnt clauses by the set of threads they cover (bitmask of
++    // threads < 63; bit 63: a variable of no single pair, owner -1)
++    std::map<uint64_t, uint64_t> global_masks;
++    void setOwner(Var v, int o) { var_owner[v] = o; }
++    vec<Var>  unbumped_list;
++    // classes: 0 unlabelled (auxiliary), 1 clock/schedule, 2 rf choice, 3 shared value, 4 local value
++    uint64_t stats_probe_dec[5] = {0, 0, 0, 0, 0};
++    uint64_t stats_probe_lits[5] = {0, 0, 0, 0, 0};
++    uint64_t stats_probe_learnts[5] = {0, 0, 0, 0, 0};
++    // Learnt clauses split by kind (index 1 = shared: mentions a class 1-3
++    // variable; 0 = local): made, used as a reason in later analyses, deleted
++    // by reduceDB. For a learnt clause the header's por bit means shared.
++    uint64_t stats_learnt_made[2] = {0, 0};
++    uint64_t stats_learnt_uses[2] = {0, 0};
++    uint64_t stats_learnt_removed[2] = {0, 0};
++    bool last_learnt_shared = false;
++    // POR clause tags (measurement): the next original clause added is tagged
++    // when next_clause_por; conflicts whose analysis used a tagged clause, and
++    // tagged clauses used, are counted.
++    bool                next_clause_por = false;
++    uint64_t            stats_conflicts_with_por = 0;
++    uint64_t            stats_por_reasons = 0;
++    uint64_t            stats_adaptive_switch_at = 0; // LAZYPO_ADAPTIVE_CLOCKS: conflict count at the switch, 0 if none
++    void setProbeClass(Var v, int c) { probe_class[v] = (char)c; if (value(v) == l_Undef) insertVarOrder(v); }
 +    uint64_t stats_por_fallback_decisions; // Decisions taken from the POR fallback tier.
 +    uint64_t stats_por_decisions;          // Decisions landing on a POR variable, in either tier.
 +    // When false, POR variables stay in the ordinary heap and compete normally.
@@ -836,7 +1109,16 @@ diff -ruN a/core/Solver.h b/core/Solver.h
  
      // Read state:
      //
-@@ -348,6 +363,13 @@
+@@ -226,6 +278,8 @@
+     int       phase_saving;       // Controls the level of phase saving (0=none, 1=limited, 2=full).
+     bool      rnd_pol;            // Use random polarities for branching heuristics.
+     bool      rnd_init_act;       // Initialize variable activities with a small random value.
++    double    near_tie_eps;       // >0: decide at random among the best candidates whose activity is
++                                  // within this fraction of the best one (seeded by random_seed).
+     bool      randomizeFirstDescent; // the first decisions (until first cnflict) are made randomly
+                                      // Useful for syrup!
+     
+@@ -348,6 +402,20 @@
      int64_t             simpDB_props;     // Remaining number of propagations that must be made before next execution of 'simplify()'.
      vec<Lit>            assumptions;      // Current set of assumptions provided to solve by the user.
      Heap<VarOrderLt>    order_heap;       // A priority queue of variables ordered with respect to the variable activity.
@@ -847,10 +1129,17 @@ diff -ruN a/core/Solver.h b/core/Solver.h
 +    // still have unassigned, unpropagated variables.
 +    vec<char>           por_var;          // 1 iff the variable was introduced by the partial-order reduction.
 +    Heap<VarOrderLt>    por_order_heap;   // Fallback priority queue for POR variables.
++    // LAZYPO_CLOCK_FIRST: the clock bits (probe class 1) in a queue of their own,
++    // drawn from before any other variable.
++    Heap<VarOrderLt>    clock_heap;
++    bool                clock_first_enabled;
++    // LAZYPO_CLOCK_BOOST=k: a clock bit's activity grows k times faster when it
++    // takes part in a conflict (soft priority; 1 = plain VSIDS).
++    double              clock_boost;
      double              progress_estimate;// Set by 'search()'.
      bool                remove_satisfied; // Indicates whether possibly inefficient linear scan for satisfied clauses should be performed in 'simplify'.
      vec<unsigned int>   permDiff;           // permDiff[var] contains the current conflict number... Used to count the number of  LBD
-@@ -432,6 +454,7 @@
+@@ -432,6 +500,7 @@
      void     attachClausePurgatory(CRef cr);
      void     removeClause     (CRef cr, bool inPurgatory = false);               // Detach and free a clause.
      bool     locked           (const Clause& c) const; // Returns TRUE if a clause is a reason for some implication in the current state.
@@ -858,7 +1147,7 @@ diff -ruN a/core/Solver.h b/core/Solver.h
      bool     satisfied        (const Clause& c) const; // Returns TRUE if a clause is satisfied in the current state.
  
      template <typename T> unsigned int computeLBD(const T & lits,int end=-1);
-@@ -439,6 +462,129 @@
+@@ -439,6 +508,129 @@
  
      virtual void     relocAll         (ClauseAllocator& to);
  
@@ -988,13 +1277,15 @@ diff -ruN a/core/Solver.h b/core/Solver.h
      // Misc:
      //
      int      decisionLevel    ()      const; // Gives the current decisionlevel.
-@@ -472,7 +618,19 @@
+@@ -472,20 +664,40 @@
  inline int  Solver::level (Var x) const { return vardata[x].level; }
  
  inline void Solver::insertVarOrder(Var x) {
 -    if (!order_heap.inHeap(x) && decision[x]) order_heap.insert(x); }
 +    if (!decision[x]) return;
-+    if (por_var[x] && cs_first_enabled) {
++    if (clock_first_enabled && probe_class[x] == 1) {
++        if (!clock_heap.inHeap(x)) clock_heap.insert(x);
++    } else if (por_var[x] && cs_first_enabled) {
 +        if (!por_order_heap.inHeap(x)) por_order_heap.insert(x);
 +    } else {
 +        if (!order_heap.inHeap(x)) order_heap.insert(x); } }
@@ -1009,7 +1300,11 @@ diff -ruN a/core/Solver.h b/core/Solver.h
  
  inline void Solver::varDecayActivity() { var_inc *= (1 / var_decay); }
  inline void Solver::varBumpActivity(Var v) { varBumpActivity(v, var_inc); }
-@@ -483,9 +641,12 @@
+ inline void Solver::varBumpActivity(Var v, double inc) {
++    if (clock_boost != 1.0 && probe_class[v] == 1) inc *= clock_boost;
+     if ( (activity[v] += inc) > 1e100 ) {
+         // Rescale:
+         for (int i = 0; i < nVars(); i++)
              activity[i] *= 1e-100;
          var_inc *= 1e-100; }
  
@@ -1018,14 +1313,16 @@ diff -ruN a/core/Solver.h b/core/Solver.h
 -        order_heap.decrease(v); }
 +    // Update only the heap the variable belongs to: keeping them separate means
 +    // POR-variable activity cannot reorder ordinary candidates.
-+    if (por_var[v] && cs_first_enabled) {
++    if (clock_first_enabled && probe_class[v] == 1) {
++        if (clock_heap.inHeap(v)) clock_heap.decrease(v);
++    } else if (por_var[v] && cs_first_enabled) {
 +        if (por_order_heap.inHeap(v)) por_order_heap.decrease(v);
 +    } else {
 +        if (order_heap.inHeap(v)) order_heap.decrease(v); } }
  
  inline void Solver::claDecayActivity() { cla_inc *= (1 / clause_decay); }
  inline void Solver::claBumpActivity (Clause& c) {
-@@ -507,13 +668,20 @@
+@@ -507,13 +719,20 @@
  inline bool     Solver::addClause       (Lit p)                 { add_tmp.clear(); add_tmp.push(p); return addClause_(add_tmp); }
  inline bool     Solver::addClause       (Lit p, Lit q)          { add_tmp.clear(); add_tmp.push(p); add_tmp.push(q); return addClause_(add_tmp); }
  inline bool     Solver::addClause       (Lit p, Lit q, Lit r)   { add_tmp.clear(); add_tmp.push(p); add_tmp.push(q); add_tmp.push(r); return addClause_(add_tmp); }
@@ -1049,9 +1346,9 @@ diff -ruN a/core/Solver.h b/core/Solver.h
   }
  inline void     Solver::newDecisionLevel()                      { trail_lim.push(trail.size()); }
  
-diff -ruN a/core/SolverTypes.h b/core/SolverTypes.h
---- a/core/SolverTypes.h	2026-09-21 13:30:58.808832595 +0200
-+++ b/core/SolverTypes.h	2026-09-21 13:30:58.809963693 +0200
+diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/SolverTypes.h b/core/SolverTypes.h
+--- a/core/SolverTypes.h	2021-07-15 01:52:10.000000000 +0200
++++ b/core/SolverTypes.h	2026-12-01 17:00:27.219634639 +0100
 @@ -53,7 +53,9 @@
  
  #include <assert.h>
@@ -1062,7 +1359,32 @@ diff -ruN a/core/SolverTypes.h b/core/SolverTypes.h
  
  #include "mtl/IntTypes.h"
  #include "mtl/Alg.h"
-@@ -284,11 +286,22 @@
+@@ -168,6 +170,7 @@
+       unsigned exported   : 2; // Values to keep track of the clause status for exportations
+       unsigned oneWatched : 1;
+       unsigned lbd : BITS_LBD;
++      unsigned por : 1; // from the hybrid POR constraints (measurement)
+ 
+       unsigned size       : BITS_REALSIZE;
+ 
+@@ -194,6 +197,7 @@
+ 	header.exported = 0; 
+ 	header.oneWatched = 0;
+ 	header.seen = 0;
++	header.por = 0;
+         for (int i = 0; i < ps.size(); i++) 
+             data[i].lit = ps[i];
+ 	
+@@ -258,6 +262,8 @@
+     unsigned int        lbd    () const        { return header.lbd; }
+     void setCanBeDel(bool b) {header.canbedel = b;}
+     bool canBeDel() {return header.canbedel;}
++    bool isPOR() const { return header.por; }
++    void setPOR(bool b) { header.por = b; }
+     void setSeen(bool b) {header.seen = b;}
+     bool getSeen() {return header.seen;}
+     void setExported(unsigned int b) {header.exported = b;}
+@@ -284,11 +290,22 @@
      public:
          bool extra_clause_field;
  
@@ -1087,9 +1409,25 @@ diff -ruN a/core/SolverTypes.h b/core/SolverTypes.h
              RegionAllocator<uint32_t>::moveTo(to); }
  
          template<class Lits>
-diff -ruN a/core/Theory.h b/core/Theory.h
+@@ -331,6 +348,7 @@
+             // (This could be cleaned-up. Generalize Clause-constructor to be applicable here instead?)
+             to[cr].mark(c.mark());
+             if (to[cr].learnt())        {
++                to[cr].setPOR(c.isPOR());
+                 to[cr].activity() = c.activity();
+                 to[cr].setLBD(c.lbd());
+                 to[cr].setExported(c.getExported());
+@@ -344,6 +362,7 @@
+                 }
+             }
+             else {
++                to[cr].setPOR(c.isPOR());
+                 to[cr].setSeen(c.getSeen());
+                 if (to[cr].has_extra()) to[cr].calcAbstraction();
+             }
+diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/core/Theory.h b/core/Theory.h
 --- a/core/Theory.h	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/Theory.h	2026-09-21 13:30:58.815158430 +0200
++++ b/core/Theory.h	2026-12-01 17:00:27.178491660 +0100
 @@ -0,0 +1,57 @@
 +/*****************************************************************************
 +Theory.h -- interfaccia DPLL(T) minimale per Glucose.
@@ -1148,9 +1486,9 @@ diff -ruN a/core/Theory.h b/core/Theory.h
 +} // namespace Glucose
 +
 +#endif
-diff -ruN a/mtl/IntTypes.h b/mtl/IntTypes.h
---- a/mtl/IntTypes.h	2026-09-21 13:30:58.819614905 +0200
-+++ b/mtl/IntTypes.h	2026-09-21 13:30:58.822118804 +0200
+diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/mtl/IntTypes.h b/mtl/IntTypes.h
+--- a/mtl/IntTypes.h	2021-07-15 01:52:10.000000000 +0200
++++ b/mtl/IntTypes.h	2026-12-01 17:00:27.232992558 +0100
 @@ -31,7 +31,9 @@
  #else
  
@@ -1161,9 +1499,9 @@ diff -ruN a/mtl/IntTypes.h b/mtl/IntTypes.h
  
  #endif
  
-diff -ruN a/simp/SimpSolver.cc b/simp/SimpSolver.cc
---- a/simp/SimpSolver.cc	2026-09-21 13:30:58.828279105 +0200
-+++ b/simp/SimpSolver.cc	2026-09-21 13:30:58.830803666 +0200
+diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/simp/SimpSolver.cc b/simp/SimpSolver.cc
+--- a/simp/SimpSolver.cc	2021-07-15 01:52:10.000000000 +0200
++++ b/simp/SimpSolver.cc	2026-12-01 17:00:27.279607084 +0100
 @@ -713,11 +713,11 @@
      //
  
@@ -1191,9 +1529,9 @@ diff -ruN a/simp/SimpSolver.cc b/simp/SimpSolver.cc
  
      cleanUpClauses();
      to.extra_clause_field = ca.extra_clause_field; // NOTE: this is important to keep (or lose) the extra fields.
-diff -ruN a/simp/SimpSolver.h b/simp/SimpSolver.h
---- a/simp/SimpSolver.h	2026-09-21 13:30:58.835121115 +0200
-+++ b/simp/SimpSolver.h	2026-09-21 13:30:58.836980486 +0200
+diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/simp/SimpSolver.h b/simp/SimpSolver.h
+--- a/simp/SimpSolver.h	2021-07-15 01:52:10.000000000 +0200
++++ b/simp/SimpSolver.h	2026-12-01 17:00:27.273554464 +0100
 @@ -91,6 +91,9 @@
      // Variable mode:
      // 
@@ -1204,9 +1542,9 @@ diff -ruN a/simp/SimpSolver.h b/simp/SimpSolver.h
      bool    isEliminated(Var v) const;
  
      // Solving:
-diff -ruN a/utils/ParseUtils.h b/utils/ParseUtils.h
---- a/utils/ParseUtils.h	2026-09-21 13:30:58.843226874 +0200
-+++ b/utils/ParseUtils.h	2026-09-21 13:30:58.844964566 +0200
+diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/utils/ParseUtils.h b/utils/ParseUtils.h
+--- a/utils/ParseUtils.h	2021-07-15 01:52:10.000000000 +0200
++++ b/utils/ParseUtils.h	2026-12-01 17:00:27.341795658 +0100
 @@ -25,7 +25,7 @@
  #include <stdio.h>
  #include <math.h>
@@ -1238,9 +1576,9 @@ diff -ruN a/utils/ParseUtils.h b/utils/ParseUtils.h
  
      int  operator *  () const { return (pos >= size) ? EOF : buf[pos]; }
      void operator ++ ()       { pos++; assureLookahead(); }
-diff -ruN a/utils/System.h b/utils/System.h
---- a/utils/System.h	2026-09-21 13:30:58.850238187 +0200
-+++ b/utils/System.h	2026-09-21 13:30:58.851484662 +0200
+diff -ruN -x '*.o' -x '*.a' -x '*.d' -x depend.mk a/utils/System.h b/utils/System.h
+--- a/utils/System.h	2021-07-15 01:52:10.000000000 +0200
++++ b/utils/System.h	2026-12-01 17:00:27.335417864 +0100
 @@ -60,8 +60,11 @@
  
  // Laurent: I know that this will not compile directly under Windows... sorry for that

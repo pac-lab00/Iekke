@@ -119,6 +119,12 @@ public:
   /// gone, so the solver cannot recover this by itself. Backends that do not
   /// use the classification ignore it.
   virtual void set_por_variable(literalt) { }
+  /// Measurement only: label a variable (1 clock bit, 2 read-from choice).
+  virtual void set_probe_class(literalt, int) { }
+  /// Measurement only (LAZYPO_THREAD_SPLIT): owner of a variable, -3 if unknown
+  virtual int get_owner(literalt) const { return -3; }
+  /// Measurement only: force an owner (-5 = common: initial state)
+  virtual void set_owner(literalt, int) { }
 
   // Resource limits:
   virtual void set_time_limit_seconds(uint32_t)

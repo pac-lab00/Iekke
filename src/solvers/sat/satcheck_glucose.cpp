@@ -10,6 +10,14 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <stack>
 
+#include <algorithm>
+#include <fstream>
+#include <cstdlib>
+#include <random>
+#include <set>
+#include <string>
+
+#include <util/clause_order.h>
 #include <util/invariant.h>
 #include <util/make_unique.h>
 #include <util/threeval.h>
@@ -101,6 +109,16 @@ void satcheck_glucose_baset<T>::set_por_variable(literalt a)
     solver->setPORVar(a.var_no(), true);
 }
 
+template <typename T>
+void satcheck_glucose_baset<T>::set_probe_class(literalt a, int c)
+{
+  if(a.is_constant())
+    return;
+  add_variables();
+  if(a.var_no() < (unsigned)solver->nVars())
+    solver->setProbeClass(a.var_no(), c);
+}
+
 template<typename T>
 void satcheck_glucose_baset<T>::add_variables()
 {
@@ -127,11 +145,23 @@ void satcheck_glucose_baset<T>::lcnf(const bvt &bv)
       }
     }
 
-    // Note the underscore.
-    // Add a clause to the solver without making a superfluous internal copy.
-    Glucose::vec<Glucose::Lit> c;
-    convert(bv, c);
-    solver->addClause_(c);
+    static const char *const shuffle_seed = getenv("LAZYPO_SHUFFLE_SEED");
+    static const bool thread_split = getenv("LAZYPO_THREAD_SPLIT") != nullptr;
+    if(thread_split)
+      note_origin(bv, clause_order::thread);
+    static const bool dump_feed = getenv("LAZYPO_DUMP_FEED") != nullptr;
+    if(shuffle_seed != nullptr || clause_order::enabled() || dump_feed)
+      pending_clauses.push_back({clause_order::key, bv, clause_order::por});
+    else
+    {
+      // Note the underscore.
+      // Add a clause to the solver without making a superfluous internal copy.
+      Glucose::vec<Glucose::Lit> c;
+      convert(bv, c);
+      solver->next_clause_por = clause_order::por;
+      solver->addClause_(c);
+      solver->next_clause_por = false;
+    }
 
     if(solver_hardness)
     {
@@ -163,9 +193,135 @@ void satcheck_glucose_baset<T>::lcnf(const bvt &bv)
 }
 
 template <typename T>
+void satcheck_glucose_baset<T>::note_origin(const bvt &bv, int origin)
+{
+  ++clauses_by_origin[origin];
+  for(const auto &l : bv)
+  {
+    if(l.is_constant())
+      continue;
+    const std::size_t v = l.var_no();
+    if(var_owner.size() <= v)
+      var_owner.resize(v + 1, -2);
+    int &o = var_owner[v];
+    if(o == -2)
+      o = origin;
+    else if(o != origin)
+    {
+      static const bool pairs = getenv("LAZYPO_SPLIT_PAIR") != nullptr;
+      // threads covered by an owner: t, or t and u of a pair; -1 = all
+      auto cover = [](int x, std::set<int> &s) {
+        if(x < 0) return false;
+        if(x >= 3000 && x < 4000) { s.insert((x - 3000) / 100); s.insert((x - 3000) % 100); }
+        else s.insert(x);
+        return true;
+      };
+      std::set<int> s;
+      if(pairs && cover(o, s) && cover(origin, s) && s.size() <= 2)
+        o = s.size() == 1 ? *s.begin() : 3000 + 100 * *s.begin() + *s.rbegin();
+      else
+        o = -1;
+    }
+  }
+}
+
+template <typename T>
+void satcheck_glucose_baset<T>::flush_pending_clauses()
+{
+  if(pending_clauses.empty())
+    return;
+  const char *const seed = getenv("LAZYPO_SHUFFLE_SEED");
+  if(clause_order::enabled() && getenv("LAZYPO_INTERLEAVE_DEBUG") != nullptr)
+  {
+    // where the constraint clauses (fractional key) are, before and after
+    std::size_t n = 0;
+    double before = 0;
+    for(std::size_t i = 0; i < pending_clauses.size(); ++i)
+      if(pending_clauses[i].first != (double)(long)pending_clauses[i].first)
+      {
+        ++n;
+        before += (double)i / pending_clauses.size();
+      }
+    auto sorted = pending_clauses;
+    std::stable_sort(sorted.begin(), sorted.end(),
+      [](const pendingt &a, const pendingt &b) {
+        return a.first < b.first;
+      });
+    double after = 0;
+    for(std::size_t i = 0; i < sorted.size(); ++i)
+      if(sorted[i].first != (double)(long)sorted[i].first)
+        after += (double)i / sorted.size();
+    log.statistics() << "interleave: " << pending_clauses.size() << " clauses, "
+                     << n << " from constraints with an anchor; mean relative "
+                     << "position " << (n ? before / n : 0) << " -> "
+                     << (n ? after / n : 0) << messaget::eom;
+  }
+  if(clause_order::enabled())
+    std::stable_sort(
+      pending_clauses.begin(),
+      pending_clauses.end(),
+      [](const pendingt &a, const pendingt &b) {
+        return a.first < b.first;
+      });
+  else if(seed != nullptr)
+  {
+    std::mt19937_64 rng(std::stoull(seed));
+    std::shuffle(pending_clauses.begin(), pending_clauses.end(), rng);
+  }
+  // LAZYPO_DUMP_FEED=file: the clauses in the order the solver gets them
+  // (one per line, signed variable numbers); LAZYPO_DUMP_ONLY: stop here
+  if(const char *dump = getenv("LAZYPO_DUMP_FEED"))
+  {
+    std::ofstream out(dump);
+    for(const auto &kc : pending_clauses)
+    {
+      for(const auto &l : kc.second)
+        if(!l.is_constant())
+          out << (l.sign() ? -(long)l.var_no() : (long)l.var_no()) << ' ';
+      out << "0\n";
+    }
+    out.close();
+    if(getenv("LAZYPO_DUMP_ONLY") != nullptr)
+      std::exit(0);
+  }
+  for(const auto &kc : pending_clauses)
+  {
+    const bvt &bv = kc.second;
+    solver->next_clause_por = kc.por;
+    Glucose::vec<Glucose::Lit> c;
+    convert(bv, c);
+    solver->addClause_(c);
+  }
+  solver->next_clause_por = false;
+  pending_clauses.clear();
+  pending_clauses.shrink_to_fit();
+}
+
+template <typename T>
 propt::resultt satcheck_glucose_baset<T>::do_prop_solve()
 {
   PRECONDITION(status != statust::ERROR);
+
+  add_variables();
+  flush_pending_clauses();
+  if(getenv("LAZYPO_THREAD_SPLIT") != nullptr)
+  {
+    std::map<int, std::size_t> vars_by_owner;
+    for(std::size_t v = 0; v < var_owner.size(); ++v)
+    {
+      ++vars_by_owner[var_owner[v]];
+      if(v < (std::size_t)solver->nVars())
+        solver->setOwner((Glucose::Var)v, var_owner[v]);
+    }
+    auto &st = log.statistics();
+    st << "thread split: variables by owner";
+    for(const auto &o : vars_by_owner)
+      st << " " << (o.first == -1 ? std::string("global") : o.first == -2 ? std::string("unseen") : o.first == -5 ? std::string("common") : o.first >= 3000 && o.first < 4000 ? "P" + std::to_string((o.first - 3000) / 100) + "-" + std::to_string((o.first - 3000) % 100) : "T" + std::to_string(o.first)) << "=" << o.second;
+    st << "; clauses by origin";
+    for(const auto &o : clauses_by_origin)
+      st << " " << (o.first == -1 ? std::string("global") : o.first >= 3000 && o.first < 4000 ? "P" + std::to_string((o.first - 3000) / 100) + "-" + std::to_string((o.first - 3000) % 100) : "T" + std::to_string(o.first)) << "=" << o.second;
+    st << messaget::eom;
+  }
 
   // We start counting at 1, thus there is one variable fewer.
   log.statistics() << (no_variables() - 1) << " variables, "
@@ -217,6 +373,46 @@ propt::resultt satcheck_glucose_baset<T>::do_prop_solve()
                          << "; CS-first: "
                          << (solver->cs_first_enabled ? "on" : "off")
                          << messaget::eom;
+        if(getenv("LAZYPO_PROBE_CLASSES") != nullptr)
+          log.statistics()
+            << "probe classes (other/clock/rf): decisions "
+            << solver->stats_probe_dec[0] << "/" << solver->stats_probe_dec[1]
+            << "/" << solver->stats_probe_dec[2] << "; learnt literals "
+            << solver->stats_probe_lits[0] << "/" << solver->stats_probe_lits[1]
+            << "/" << solver->stats_probe_lits[2] << "; learnt clauses with "
+            << solver->stats_probe_learnts[0] << "/"
+            << solver->stats_probe_learnts[1] << "/"
+            << solver->stats_probe_learnts[2] << "; conflicts using POR clauses "
+            << solver->stats_conflicts_with_por << " of " << solver->conflicts
+            << ", POR clauses used " << solver->stats_por_reasons
+            << "; learnt shared/local: made " << solver->stats_learnt_made[1] << "/"
+            << solver->stats_learnt_made[0] << ", uses " << solver->stats_learnt_uses[1]
+            << "/" << solver->stats_learnt_uses[0] << ", deleted "
+            << solver->stats_learnt_removed[1] << "/" << solver->stats_learnt_removed[0]
+            << "; shared-value decisions " << solver->stats_probe_dec[3] << messaget::eom;
+        if(getenv("LAZYPO_THREAD_SPLIT") != nullptr)
+          log.statistics() << "thread split: learnt clauses local-to-one-thread "
+                           << solver->stats_split[0] << ", interface-only "
+                           << solver->stats_split[1] << ", mixed " << solver->stats_split[2]
+                           << "; pair view: thread-local " << solver->stats_pair[0]
+                           << ", pair-local " << solver->stats_pair[1] << ", global "
+                           << solver->stats_pair[2]
+                           << "; global by thread set" << [&] {
+                                std::vector<std::pair<uint64_t, uint64_t>> v(
+                                  solver->global_masks.begin(), solver->global_masks.end());
+                                std::sort(v.begin(), v.end(), [](auto &x, auto &y) { return x.second > y.second; });
+                                std::string r;
+                                for(std::size_t i = 0; i < v.size() && i < 6; ++i) {
+                                  r += " {";
+                                  bool first = true;
+                                  for(int t = 0; t < 63; ++t)
+                                    if(v[i].first >> t & 1) { r += (first ? "" : ",") + std::string("T") + std::to_string(t); first = false; }
+                                  if(v[i].first >> 63) r += first ? "X" : ",X";
+                                  r += "}=" + std::to_string(v[i].second);
+                                }
+                                return r;
+                              }()
+                           << " (of " << solver->conflicts << " conflicts)" << messaget::eom;
 
         if(sat_result)
         {
@@ -272,6 +468,21 @@ satcheck_glucose_baset<T>::satcheck_glucose_baset(
   message_handlert &message_handler)
   : cnf_solvert(message_handler), solver(util_make_unique<T>())
 {
+  // Seeded randomness inside the solver, for measuring how its run time
+  // depends on its own choices (all off unless set): LAZYPO_SOLVER_SEED (the
+  // seed, a positive number), LAZYPO_RND_INIT (random initial activities),
+  // LAZYPO_RND_FREQ (share of random decisions), LAZYPO_RND_POL (random
+  // polarity), LAZYPO_NEAR_TIE (random choice among near-best candidates).
+  if(const char *s = getenv("LAZYPO_SOLVER_SEED"))
+    solver->random_seed = std::stod(s);
+  if(getenv("LAZYPO_RND_INIT") != nullptr)
+    solver->rnd_init_act = true;
+  if(const char *s = getenv("LAZYPO_RND_FREQ"))
+    solver->random_var_freq = std::stod(s);
+  if(getenv("LAZYPO_RND_POL") != nullptr)
+    solver->rnd_pol = true;
+  if(const char *s = getenv("LAZYPO_NEAR_TIE"))
+    solver->near_tie_eps = std::stod(s);
 }
 
 template <typename T>
