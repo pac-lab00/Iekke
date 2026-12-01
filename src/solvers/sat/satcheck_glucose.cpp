@@ -293,6 +293,11 @@ void satcheck_glucose_baset<T>::flush_pending_clauses()
       out << "0\n";
     }
     out.close();
+    // <file>.own: the owner of every variable (one "var owner" per line)
+    std::ofstream own(std::string(dump) + ".own");
+    for(std::size_t v = 1; v < var_owner.size(); ++v)
+      own << v << " " << var_owner[v] << "\n";
+    own.close();
     if(getenv("LAZYPO_DUMP_ONLY") != nullptr)
       std::exit(0);
   }
