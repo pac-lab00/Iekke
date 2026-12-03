@@ -1,0 +1,11 @@
+CORE
+main.c
+--unwind 2 --kissat
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+--
+Without --rounds the ordering constraints go to the Deagle solver: --kissat must
+not take its place (it dropped them: crash here, false alarm on fib_safe-10).
