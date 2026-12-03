@@ -271,6 +271,15 @@ def generated_vccs(text):
     return int(m[-1]) if m else None
 
 
+# Solver choice: plain solves go to Kissat in-process (--kissat). Glucose stays
+# where Iekke uses its hooks: POR (--por), the solver-found round bound
+# (--infer-rounds) and the round-bound probe (LAZYPO_ROUND_BOUND).
+def solver_flag(cmd):
+    if " --por" in cmd or "--infer-rounds" in cmd or "LAZYPO_ROUND_BOUND" in cmd:
+        return "--glucose"
+    return "--kissat"
+
+
 def kill_bound(proc):
     """Kill everything one bound started: the shell, the tool, its solver.
 
@@ -924,6 +933,7 @@ def prove(mode):
                 prefix = "LAZYPO_CHECK_AFTER=%d " % safe_rounds[PROOF_UNWIND_START]
         cmd = "%s./iekke_exe %s %s%s%s--verbosity 8 --glucose" % (
             prefix, program_path, PROOF_FLAGS, extra, unwind)
+        cmd = cmd[:-len("--glucose")] + solver_flag(cmd)
         print("proof try %s %s, all interleavings (%.0fs left)"
               % (mode, unwind.strip(), left))
         if WANTS_WITNESS and os.path.exists(WITNESS_CONTENT):
@@ -1026,6 +1036,7 @@ for unwind, rounds, extra in bounds():
     por = "--por" if rounds >= POR_MIN_ROUNDS else "--no-por"
     cmd = ("./iekke_exe %s %s --unwind %d --rounds %d %s --verbosity 8 --glucose %s%s"
            % (program_path, flags, unwind, rounds, por, bound_flags, extra))
+    cmd = cmd.replace(" --glucose ", " %s " % solver_flag(cmd), 1)
     if not extra and 0 < safe_rounds.get(unwind, 0) < rounds:
         cmd = "LAZYPO_CHECK_AFTER=%d %s" % (safe_rounds[unwind], cmd)
     print("try unwind=%d rounds=%d %s(%.0fs for this bound, %.0fs left)"

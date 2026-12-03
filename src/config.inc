@@ -35,6 +35,8 @@ endif
 # (--glucose). Il default resta MiniSat2, quindi i solver Deagle non cambiano.
 GLUCOSE = ../../glucose-syrup
 #CADICAL = ../../cadical
+# Kissat in-process (--kissat), opt-in; build ../../kissat first (./configure && make)
+KISSAT = ../../kissat
 
 # select default solver to be minisat2 if no other is specified
 ifeq ($(BOOLEFORCE)$(CHAFF)$(GLUCOSE)$(IPASIR)$(LINGELING)$(MINISAT)$(MINISAT2)$(PICOSAT)$(CADICAL),)

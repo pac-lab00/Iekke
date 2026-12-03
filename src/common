@@ -192,6 +192,10 @@ endif
 ifneq ($(GLUCOSE),)
   CP_CXXFLAGS += -DHAVE_GLUCOSE
 endif
+# solver_factory (goto-checker) needs it too, or --kissat is silently ignored
+ifneq ($(KISSAT),)
+  CP_CXXFLAGS += -DHAVE_KISSAT
+endif
 
 ifneq ($(CADICAL),)
   CP_CXXFLAGS += -DHAVE_CADICAL
