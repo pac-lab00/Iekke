@@ -22,13 +22,15 @@ tvt satcheck_kissatt::l_get(literalt a) const
   if(!solved)
     return tvt(tvt::tv_enumt::TV_UNKNOWN);
 
-  const int val = kissat_value(solver, a.dimacs());
-  if(val > 0)
-    return tvt(true);
-  else if(val < 0)
-    return tvt(false);
-
-  return tvt(tvt::tv_enumt::TV_UNKNOWN);
+  // kissat_value(lit) returns lit when lit is true and -lit when it is false
+  // (the IPASIR convention), not +1/-1: ask for the variable, then apply the
+  // sign. Reading the sign of the result directly inverted every negative
+  // literal -- half the clauses of a model looked violated and CBMC reported
+  // a property failure on fib_safe-10 (2026-12-03).
+  const int val = kissat_value(solver, static_cast<int>(a.var_no()));
+  if(val == 0)
+    return tvt(tvt::tv_enumt::TV_UNKNOWN);
+  return tvt((val > 0) != a.sign());
 }
 
 const std::string satcheck_kissatt::solver_text()

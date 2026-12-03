@@ -1,0 +1,11 @@
+CORE
+main.i
+--32 --malloc-may-fail --malloc-fail-null --yaml-witness witness.yml --allow-pointer-unsoundness --summarise-guards --infer-alloc-types --unwinding-assertions --spin-loop-reduction --cbmc-memory-model --unwind 2 --kissat
+^EXIT=10$
+^SIGNAL=0$
+^\[fib\.unwind\.0\] .*: FAILURE$
+--
+^\[reach_error\.assertion\.1\] .*: FAILURE$
+--
+fib_safe-10 is safe; at unwind 2 only its loops are cut. The Kissat backend
+read kissat_value with the wrong sign convention and reported reach_error.
