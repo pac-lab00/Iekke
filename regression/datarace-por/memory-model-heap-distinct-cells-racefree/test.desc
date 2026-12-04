@@ -1,0 +1,13 @@
+CORE
+main.c
+--cbmc-memory-model --datarace --no-assertions --no-por --unwind 2 --allow-pointer-unsoundness
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^VERIFICATION FAILED$
+--
+Two threads store to different cells of a symbolic-size heap array. Each
+store is conditional on the pointer's target, (p == &a ? a WITH [i:=v] : a),
+and the race pairing found no index for it: a false race
+(pthread-lit/sssc12_variant).

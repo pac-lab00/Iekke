@@ -1,0 +1,12 @@
+CORE
+main.c
+--cbmc-memory-model --datarace --no-assertions --no-por --unwind 2 --allow-pointer-unsoundness
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^VERIFICATION SUCCESSFUL$
+--
+Two threads store to the same cell of a symbolic-size heap array: a race.
+Was missed (wrong race-free proof) while array stores were counted as atomic
+(2d16a5e8); control for memory-model-heap-distinct-cells-racefree.

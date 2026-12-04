@@ -635,11 +635,29 @@ void symex_target_equationt::build_with_map(std::map<std::string, exprt>& with_m
       continue;
 
     auto& left = e_it->ssa_lhs;
-    auto& right = e_it->ssa_rhs;
-    if(right.id() != ID_with)
+    const exprt *store = &e_it->ssa_rhs;
+    // A store through a pointer that may point elsewhere is conditional:
+    // arr#2 = (p == &arr ? with(arr#1, i, value) : arr#1). Its index is the
+    // with's all the same; the condition is recorded by
+    // build_available_cond_map. Without this, two stores of different
+    // threads to different cells of a symbolic-size heap array were paired
+    // with no index condition: a false race (pthread-lit/sssc12_variant).
+    if(store->id() == ID_if)
+    {
+      const if_exprt &ite = to_if_expr(*store);
+      if(
+        ite.true_case().id() == ID_with &&
+        to_with_expr(ite.true_case()).old() == ite.false_case())
+        store = &ite.true_case();
+      else if(
+        ite.false_case().id() == ID_with &&
+        to_with_expr(ite.false_case()).old() == ite.true_case())
+        store = &ite.false_case();
+    }
+    if(store->id() != ID_with)
       continue;
-    auto& old = to_with_expr(right).old();
-    auto index = to_with_expr(right).where();
+    auto& old = to_with_expr(*store).old();
+    auto index = to_with_expr(*store).where();
 
     std::string left_str = left.get_identifier().c_str();
     with_map[left_str] = index;
