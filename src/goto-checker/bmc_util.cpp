@@ -741,6 +741,8 @@ void postprocess_equation(
         round_clock_from_options(equation, options, ns, ui_message_handler);
       round_clock_rounds() = memory_model->round_clock;
       memory_model->clock_por = options.get_bool_option("clock-por");
+      memory_model->cs_reduction =
+        options.get_unsigned_int_option("cs-reduction");
 
       // __SZH_ADD_BEGIN__
       if(options.get_bool_option("deagle-closure"))

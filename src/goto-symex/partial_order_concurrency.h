@@ -109,6 +109,11 @@ public:
   /// (memory_model_sct::clock_partial_order_reduction)
   bool clock_por = false;
 
+  /// --cs-reduction: 0 off, 1 conflict, 2 lock. Events that commute with
+  /// every other thread are left out of the race-adjacency check
+  /// (memory_model_baset::data_race).
+  unsigned cs_reduction = 0;
+
 protected:
   /// Strict order of two events, as their positions in the total order a
   /// model describes: clock(e1) < clock(e2), or, under --round-clock, e1

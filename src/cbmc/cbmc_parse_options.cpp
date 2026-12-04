@@ -349,6 +349,21 @@ void cbmc_parse_optionst::get_command_line_options(optionst &options)
   if(cmdline.isset("own-view-reads"))
     options.set_option("own-view-reads", true);
 
+  if(cmdline.isset("cs-reduction"))
+  {
+    const std::string mode = cmdline.get_value("cs-reduction");
+    if(mode == "conflict")
+      options.set_option("cs-reduction", 1);
+    else if(mode == "lock")
+      options.set_option("cs-reduction", 2);
+    else if(mode != "off")
+    {
+      log.error() << "--cs-reduction takes conflict, lock or off"
+                  << messaget::eom;
+      exit(CPROVER_EXIT_USAGE_ERROR);
+    }
+  }
+
   if(cmdline.isset("rounds"))
   {
     options.set_option(
@@ -388,21 +403,6 @@ void cbmc_parse_optionst::get_command_line_options(optionst &options)
 
     if(cmdline.isset("no-thread-private"))
       options.set_option("thread-private", false);
-
-    if(cmdline.isset("cs-reduction"))
-    {
-      const std::string mode = cmdline.get_value("cs-reduction");
-      if(mode == "conflict")
-        options.set_option("cs-reduction", 1);
-      else if(mode == "lock")
-        options.set_option("cs-reduction", 2);
-      else if(mode != "off")
-      {
-        log.error() << "--cs-reduction takes conflict, lock or off"
-                    << messaget::eom;
-        exit(CPROVER_EXIT_USAGE_ERROR);
-      }
-    }
 
     if(cmdline.isset("thread-symmetry"))
     {

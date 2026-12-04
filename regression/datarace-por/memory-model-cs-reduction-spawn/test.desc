@@ -1,0 +1,14 @@
+CORE
+main.c
+--cbmc-memory-model --cs-reduction lock --datarace --no-assertions --no-por --unwind 2 --allow-pointer-unsoundness
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^VERIFICATION FAILED$
+--
+Race-free (every access to counter holds m). --cs-reduction leaves events
+that commute with every other thread out of the race-adjacency check; the
+spawn must stay in it, since an event made before pthread_create cannot move
+after the new thread's events. Without the spawns, mutex m's initialisation
+and the new thread's lock looked adjacent: a false race.

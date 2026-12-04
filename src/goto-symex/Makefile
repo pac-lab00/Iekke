@@ -10,6 +10,7 @@ SRC = auto_objects.cpp \
       lazy_po_base.cpp \
       lazy_po_canonical.cpp \
       lazy_po_collect.cpp \
+      cs_reduction.cpp \
       lazy_po_datarace.cpp \
       lazy_po_index_chain.cpp \
       lazy_po_narrowing.cpp \

@@ -10,6 +10,10 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 /// Memory model for partial order concurrency
 
 #include "memory_model.h"
+
+#include "cs_reduction.h"
+
+#include <iostream>
 #include <iostream>
 
 #include <util/arith_tools.h>
@@ -287,16 +291,51 @@ void memory_model_baset::add_adjacency(
 
 void memory_model_baset::data_race(symex_target_equationt &equation)
 {
-  // every shared read and write that carries a clock
+  // every shared read and write that carries a clock, except, under
+  // --cs-reduction, those that commute with every step of every other
+  // thread. Such an event e strictly between x and y does not stop them
+  // from being adjacent in an equivalent execution: an event of x's
+  // thread moves after y, one of y's thread before x, any other either
+  // way, past events of other threads it commutes with, with the same
+  // values. Its object is not the racing one: that has a conflict. For a
+  // lock-protected object, a release or acquisition of its lock between x
+  // and y is itself in the check; otherwise e's thread holds the lock
+  // across, so no other thread touches the object there.
   event_listt shared_events;
   if(!use_deagle)
   {
+    const cs_reductiont commuting(
+      equation.SSA_steps,
+      cs_reduction,
+      cs_reductiont::prologue_end(equation.SSA_steps));
+    std::size_t all = 0;
     for(const auto &a : address_map)
     {
-      shared_events.insert(
-        shared_events.end(), a.second.reads.begin(), a.second.reads.end());
-      shared_events.insert(
-        shared_events.end(), a.second.writes.begin(), a.second.writes.end());
+      for(const auto *list : {&a.second.reads, &a.second.writes})
+        for(const auto &e : *list)
+        {
+          ++all;
+          if(!commuting.commutes(*e))
+            shared_events.push_back(e);
+        }
+    }
+    // Moving a commuting event is bounded by thread creation: one made
+    // before a spawn cannot move after the new thread's events, so a
+    // spawn between x and y must still block their adjacency, or x
+    // before the spawn and y in the new thread look adjacent once the
+    // events that used to sit between them are gone. Joins need nothing
+    // more: __CPROVER_threads_exited is written and read by different
+    // threads, so those accesses never commute and stay. Adding spawns is
+    // sound in any case: in an execution where x and y are adjacent
+    // nothing lies between them.
+    if(cs_reduction != 0)
+    {
+      for(auto it = equation.SSA_steps.begin(); it != equation.SSA_steps.end();
+          ++it)
+        if(it->is_spawn())
+          shared_events.push_back(it);
+      std::cerr << "race-adjacency events: " << shared_events.size()
+                << " of " << all << " (with spawns)\n";
     }
   }
 
