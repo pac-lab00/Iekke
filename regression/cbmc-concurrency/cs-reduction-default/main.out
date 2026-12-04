@@ -1,0 +1,66 @@
+Context bound: 3 round(s); a safe result covers only the schedules within them (--infer-rounds computes a count that covers all)
+Iëkke version 2.0 (based on Deagle 4.1.0) 64-bit x86_64 linux
+which contains:
+CBMC version 5.67.0 (n/a) 64-bit x86_64 linux
+Parsing main.c
+Converting
+Type-checking main
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+file <builtin-library-__spawned_thread> line 26 function __spawned_thread: replacing function pointer by 1 possible targets
+Generic Property Instrumentation
+Running with 8 object bits, 24 offset bits (default)
+Starting Bounded Model Checking
+Use Deagle's closure solver
+**** WARNING: no body for function __CPROVER_run_thread_key_dtors
+points-to sets of shared pointers converged after 1 seeded symex pass(es)
+Unwinding successfully
+BDD prune: removed 0 shared accesses with a contradictory guard in 0.000202934s
+Start removing dummy accesses: 322 steps before removal
+main::1::a!0@1#3 is dummy and removed
+main::1::b!0@1#3 is dummy and removed
+320 steps after removal
+Runtime Symex: 0.0118002s
+Adding Iekke constraints with 3 rounds
+lazy_po phase active-threads: 0ms, resident 14 MB
+lazy_po phase collect-events: 0ms, resident 14 MB
+context-switch points: 55 of 69 shared accesses
+lazy_po phase private-objects: 0ms, resident 14 MB
+lazy_po phase array-rf-plan: 0ms, resident 14 MB
+Value narrowing: 5 objects
+lazy_po phase base-writes: 15ms, resident 18 MB
+lazy_po phase base-reads: 0ms, resident 18 MB
+lazy_po phase private-reads: 0ms, resident 18 MB
+lazy_po phase array-read-from: 1ms, resident 18 MB
+lazy_po phase context-switch: 2ms, resident 18 MB
+lazy_po phase guards: 0ms, resident 18 MB
+lazy_po phase array-read-from (late): 1ms, resident 18 MB
+lazy_po phase pointer-alignment: 0ms, resident 18 MB
+lazy_po total: 22ms
+size of program expression: 1579 steps
+no slicing due to threads
+Generated 1 VCC(s), 1 remaining after simplification
+Runtime Postprocess Equation: 0.0230243s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.00375992s
+Running propositional reduction
+Post-processing
+Runtime Post-process: 1.4649e-05s
+Solving with Deagle's Closure Solver
+6609 variables, 13390 clauses
+ClosureSolver finishes with 159 conflicts, 258 decisions, and 77401 propagations. 0 theory propagations and 0 cycles included.
+Attempts to add co clauses: 0. Added co clauses: 0. Total co pairs: 0.
+SAT checker: instance is UNSATISFIABLE
+Runtime Solver: 0.00426667s
+Runtime decision procedure: 0.0081922s
+
+** Results:
+main.c function main
+[main.assertion.1] line 24 assertion x == 2 && y == 2: SUCCESS
+
+** 0 of 1 failed (1 iterations)
+VERIFICATION SUCCESSFUL
+EXIT=0
+SIGNAL=0

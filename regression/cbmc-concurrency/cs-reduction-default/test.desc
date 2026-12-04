@@ -1,0 +1,12 @@
+CORE
+main.c
+--unwind 2 --rounds 3 --no-por
+^EXIT=0$
+^SIGNAL=0$
+^context-switch points: 34 of 69 shared accesses$
+^VERIFICATION SUCCESSFUL$
+--
+^VERIFICATION FAILED$
+--
+The default is --cs-reduction lock: same count as cs-reduction-lock-safe
+(off: 55 points). Fails on a binary whose default is off.
