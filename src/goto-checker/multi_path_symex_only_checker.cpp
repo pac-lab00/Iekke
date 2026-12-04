@@ -198,7 +198,10 @@ void multi_path_symex_only_checkert::generate_equation()
   equation.dynamic_object_atomicity(ns);
 
   if(symex.enable_datarace && !(options.get_unsigned_int_option("rounds") > 0))
-    symex.symex_datarace(options.get_option("filename"));
+    // ns, not the symex object's own: that one does not see the dynamic
+    // objects, so an _Atomic heap array was paired as racing (weaver
+    // popl20-min-max-*, partial-order race check).
+    symex.symex_datarace(options.get_option("filename"), ns);
 
   // __WP_ADD_BEGIN__
   if(symex.enable_deadlock)

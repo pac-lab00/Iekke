@@ -1135,7 +1135,9 @@ inline bool has_prefix(std::string str)
 
 #include <util/arith_tools.h>
 
-void goto_symext::symex_datarace(std::string filename)
+void goto_symext::symex_datarace(
+  std::string filename,
+  const namespacet &ns)
 {
   target.enable_datarace = true;
 

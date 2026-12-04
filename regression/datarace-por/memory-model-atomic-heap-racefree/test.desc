@@ -1,0 +1,13 @@
+CORE
+main.c
+--cbmc-memory-model --datarace --no-assertions --no-por --unwind 2 --allow-pointer-unsoundness
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^VERIFICATION FAILED$
+--
+Elements of a malloc'd _Atomic int array cannot race. The partial-order race
+check built its pairs with a namespace that did not see symex's dynamic
+objects, so the _Atomic type was not found and these accesses were paired
+(weaver/popl20-min-max-*, expected race-free). The round-robin check was right.

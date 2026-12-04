@@ -178,7 +178,11 @@ public:
   bool enable_overflow = false;
   bool enable_alloc = false;
 
-  void symex_datarace(std::string filename);
+  /// \p ns must see the symbols symex created (dynamic objects): their
+
+  /// _Atomic types decide which accesses can race.
+
+  void symex_datarace(std::string filename, const namespacet &ns);
 
   void symex_alloc_check();
 

@@ -1,0 +1,11 @@
+CORE
+main.c
+--cbmc-memory-model --datarace --no-assertions --no-por --unwind 2 --allow-pointer-unsoundness
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^VERIFICATION SUCCESSFUL$
+--
+Control for memory-model-atomic-heap-racefree: the same heap array of plain
+int races.
