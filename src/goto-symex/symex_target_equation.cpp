@@ -12,6 +12,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "symex_target_equation.h"
 
+#include <cstdlib>
 #include <iostream>
 
 #include <string>
@@ -497,6 +498,26 @@ void symex_target_equationt::convert_goto_instructions(
   }
 }
 
+namespace
+{
+// Experiment (POR as a formula plug-in): IEKKE_DROP_POR_ALL leaves out every
+// constraint the POR adds, its support definitions included, to compare the
+// remaining formula with the no-POR one.
+bool is_por_constraint(const SSA_stept &step)
+{
+  return step.comment == "atomic_block_canonical" || step.comment == "abr" ||
+         step.comment == "abw" || step.comment == "lw canonical" ||
+         step.comment == "winr canonical" || step.comment == "nrp canonical" ||
+         step.comment == "low canonical" || step.comment == "obs canonical" ||
+         step.comment == "por range" || step.comment == "por first-read";
+}
+bool drop_por_all()
+{
+  static const bool b = getenv("IEKKE_DROP_POR_ALL") != nullptr;
+  return b;
+}
+} // namespace
+
 void symex_target_equationt::convert_constraints(
   decision_proceduret &decision_procedure)
 {
@@ -508,6 +529,12 @@ void symex_target_equationt::convert_constraints(
     // first-read") is converted here, next to the exec literals it depends
     // on: the formula is the same either way, but the SAT variable numbering
     // is not, and Glucose is sensitive to it.
+    if(drop_por_all() && step.is_constraint() && is_por_constraint(step))
+    {
+      step.converted = true;
+      ++step_index;
+      continue;
+    }
     if(step.is_constraint() && !step.ignore && !step.converted
        && step.comment != "atomic_block_canonical"
        && step.comment != "abr"
@@ -537,6 +564,7 @@ void symex_target_equationt::convert_canonical_constraints(
   decision_proceduret &decision_procedure)
 {
   std::size_t step_index = 0;
+  std::size_t dropped_canonical = 0;
   for(auto &step : SSA_steps)
   {
     if(step.is_constraint() && !step.ignore && !step.converted
@@ -556,6 +584,17 @@ void symex_target_equationt::convert_canonical_constraints(
         mstream << messaget::eom;
       });
 
+      // Experiment (mixed POR/no-POR portfolio): IEKKE_DROP_CANONICAL keeps
+      // the POR support definitions but drops the pruning itself.
+      static const bool drop_canonical =
+        getenv("IEKKE_DROP_CANONICAL") != nullptr;
+      if(drop_canonical && step.comment == "atomic_block_canonical")
+      {
+        step.converted = true;
+        ++dropped_canonical;
+        ++step_index;
+        continue;
+      }
       decision_procedure.set_to_true(step.cond_expr);
       step.converted = true;
 
@@ -564,6 +603,9 @@ void symex_target_equationt::convert_canonical_constraints(
     }
     ++step_index;
   }
+  if(dropped_canonical != 0)
+    std::cerr << "IEKKE_DROP_CANONICAL: dropped " << dropped_canonical
+              << " canonicality constraints\n";
 }
 
 void symex_target_equationt::convert_assertions(
