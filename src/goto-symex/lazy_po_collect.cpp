@@ -414,7 +414,7 @@ void lazy_pot::collect_reads_and_writes(
   const cs_reductiont commuting(
     ssa_steps, this->cs_reduction, cs_reductiont::prologue_end(ssa_steps));
   const auto may_join_block = [&](const SSA_stept &step, bool single_thread) {
-    if(single_thread && !this->por)
+    if(single_thread)
       return true;
     return commuting.commutes(step);
   };
@@ -797,9 +797,12 @@ void lazy_pot::collect_reads_and_writes(
         // (elimination_backoff_stack POR 129.4s to timeout at 300s,
         // safestack_test POR 17.5-47.2s to 100.8s) -- same "removed
         // structure --por's canonicality machinery relied on" pattern as
-        // Idea 1. Gated to base mode only rather than disabled outright,
-        // since unlike Idea 1 the base-mode win here is large and so far
-        // exceptionless.
+        // Idea 1. It was gated to base mode for that reason; on again under
+        // --por since 2026-12-04, so the POR formula is the base formula plus
+        // its own constraints (stripped of them, byte-identical DIMACS to
+        // --no-por). Re-measured with the in-process solver, POR,
+        // elimination_backoff_stack u2/u3 r3: timeout at 300 s becomes a bug
+        // found in 189 s (3 of 3 runs); safestack_relacy unchanged (0.1 s).
         const bool thread_exclusive_var = may_join_block(*s_it,
           single_thread_variables.count(
             s_it->ssa_lhs.get_l1_object_identifier()) > 0);
@@ -910,9 +913,12 @@ void lazy_pot::collect_reads_and_writes(
         // (elimination_backoff_stack POR 129.4s to timeout at 300s,
         // safestack_test POR 17.5-47.2s to 100.8s) -- same "removed
         // structure --por's canonicality machinery relied on" pattern as
-        // Idea 1. Gated to base mode only rather than disabled outright,
-        // since unlike Idea 1 the base-mode win here is large and so far
-        // exceptionless.
+        // Idea 1. It was gated to base mode for that reason; on again under
+        // --por since 2026-12-04, so the POR formula is the base formula plus
+        // its own constraints (stripped of them, byte-identical DIMACS to
+        // --no-por). Re-measured with the in-process solver, POR,
+        // elimination_backoff_stack u2/u3 r3: timeout at 300 s becomes a bug
+        // found in 189 s (3 of 3 runs); safestack_relacy unchanged (0.1 s).
         const bool thread_exclusive_var = may_join_block(*s_it,
           single_thread_variables.count(
             s_it->ssa_lhs.get_l1_object_identifier()) > 0);
