@@ -153,6 +153,11 @@ void cbmc_parse_optionst::set_default_options(optionst &options)
   // where nothing is lost at any bound; strong always does, which can move a
   // violation to a larger number of rounds. Off by default until measured.
   options.set_option("thread-symmetry", 0);
+  // Fewer context-switch points: an access that commutes with every other
+  // thread's step joins the previous block. conflict: no other thread has a
+  // conflicting access to the object; lock: also objects every access to
+  // which holds the same mutex. Off by default until measured.
+  options.set_option("cs-reduction", 0);
   options.set_option("index-chain", false);
   // An array write is a read-modify-write of the whole array in the SSA, so the
   // chain carries every element once per round, and array objects are 64-90% of
@@ -383,6 +388,21 @@ void cbmc_parse_optionst::get_command_line_options(optionst &options)
 
     if(cmdline.isset("no-thread-private"))
       options.set_option("thread-private", false);
+
+    if(cmdline.isset("cs-reduction"))
+    {
+      const std::string mode = cmdline.get_value("cs-reduction");
+      if(mode == "conflict")
+        options.set_option("cs-reduction", 1);
+      else if(mode == "lock")
+        options.set_option("cs-reduction", 2);
+      else if(mode != "off")
+      {
+        log.error() << "--cs-reduction takes conflict, lock or off"
+                    << messaget::eom;
+        exit(CPROVER_EXIT_USAGE_ERROR);
+      }
+    }
 
     if(cmdline.isset("thread-symmetry"))
     {

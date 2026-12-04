@@ -1,0 +1,13 @@
+CORE
+main.c
+--unwind 2 --rounds 3 --no-por --cs-reduction lock
+^EXIT=0$
+^SIGNAL=0$
+^context-switch points: 34 of 69 shared accesses$
+^VERIFICATION SUCCESSFUL$
+--
+^VERIFICATION FAILED$
+--
+--cs-reduction lock: x and y are only accessed holding m, so their accesses
+need no switch point of their own (off: 55 points, conflict: 46). Fails on a
+binary without the option, or if the lock rule stops firing.

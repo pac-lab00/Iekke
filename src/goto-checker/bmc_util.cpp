@@ -603,7 +603,7 @@ static lazy_pot make_lazy_po(
   const namespacet &ns,
   std::size_t rounds)
 {
-  return lazy_pot(ns, rounds, options.get_bool_option("datarace"), options.get_bool_option("por"), options.get_bool_option("read-implication"), options.get_bool_option("narrow-shared"), options.get_bool_option("thread-private"), options.get_bool_option("array-rf"), options.get_unsigned_int_option("thread-symmetry"), options.get_bool_option("array-rf-bytes"), options.get_bool_option("index-chain"));
+  return lazy_pot(ns, rounds, options.get_bool_option("datarace"), options.get_bool_option("por"), options.get_bool_option("read-implication"), options.get_bool_option("narrow-shared"), options.get_bool_option("thread-private"), options.get_bool_option("array-rf"), options.get_unsigned_int_option("thread-symmetry"), options.get_bool_option("array-rf-bytes"), options.get_bool_option("index-chain"), options.get_unsigned_int_option("cs-reduction"));
 }
 
 void apply_lazy_po(

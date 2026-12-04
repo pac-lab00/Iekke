@@ -23,12 +23,12 @@ void clear_por_auxiliary_symbols();
 class lazy_pot
 {
 public:
-  explicit lazy_pot(const namespacet &ns, const std::size_t rounds, const bool datarace, const bool por, const bool read_implication = false, const bool narrow_shared = false, const bool thread_private = false, const bool array_rf = false, const unsigned thread_symmetry = 0, const bool array_rf_bytes = false, const bool index_chain = false)
+  explicit lazy_pot(const namespacet &ns, const std::size_t rounds, const bool datarace, const bool por, const bool read_implication = false, const bool narrow_shared = false, const bool thread_private = false, const bool array_rf = false, const unsigned thread_symmetry = 0, const bool array_rf_bytes = false, const bool index_chain = false, const unsigned cs_reduction = 0)
     : ns(ns), rounds(rounds), datarace(datarace), por(por),
       read_implication(read_implication), narrow_shared(narrow_shared),
       thread_private(thread_private), array_rf(array_rf),
       thread_symmetry(thread_symmetry), array_rf_bytes(array_rf_bytes),
-      index_chain(index_chain)
+      index_chain(index_chain), cs_reduction(cs_reduction)
   {
   }
 
@@ -90,6 +90,11 @@ private:
   /// order interchangeable adjacent threads: 0 off, 1 exact, 2 strong; see
   /// create_thread_symmetry
   const unsigned thread_symmetry = 0;
+  /// fewer context-switch points: 0 off, 1 conflict, 2 lock (see
+  /// collect_reads_and_writes)
+  const unsigned cs_reduction = 0;
+  /// shared accesses seen, and how many joined the previous block
+  std::size_t cs_accesses = 0, cs_joined = 0;
   /// with array_rf, also answer reads of arrays accessed byte-wise (byte_extract
   /// and byte_update at any offset), byte by byte; see
   /// create_array_rf_constraints

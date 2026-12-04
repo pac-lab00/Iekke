@@ -1,0 +1,12 @@
+CORE
+main.c
+--unwind 2 --rounds 3 --no-por --cs-reduction lock
+^EXIT=10$
+^SIGNAL=0$
+^context-switch points: 24 of 53 shared accesses$
+^VERIFICATION FAILED$
+--
+^VERIFICATION SUCCESSFUL$
+--
+One unprotected write makes x not lock-protected: the lock rule must remove
+nothing beyond conflict (24 points), and the lost update stays reachable.

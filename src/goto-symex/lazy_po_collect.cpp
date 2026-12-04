@@ -179,6 +179,10 @@ static exprt access_offset(const exprt &rhs, const irep_idt &object)
   return out;
 }
 
+namespace
+{
+} // namespace
+
 void lazy_pot::collect_reads_and_writes(
   symex_target_equationt::SSA_stepst &ssa_steps)
 {
@@ -403,6 +407,188 @@ void lazy_pot::collect_reads_and_writes(
       if(entry.second.size() <= 1)
         single_thread_variables.insert(entry.first);
   }
+
+  // Experiment (context-switch points, rule 1 "no conflict"): an access to x
+  // by thread t needs a switch point before it only if another thread has a
+  // conflicting access to x (same object, at least one a write). Otherwise it
+  // commutes with every other thread's step and may join the previous block.
+  // Generalises single_thread_variables (read-only shared data, data written
+  // by one thread and read only by it).
+  std::unordered_map<irep_idt, std::unordered_set<std::size_t>> var_writers,
+    var_readers;
+  {
+    bool scan_in_prologue = (prologue_end_step != ssa_steps.end());
+    for(auto it = ssa_steps.begin(); it != ssa_steps.end(); ++it)
+    {
+      if(scan_in_prologue && it == prologue_end_step)
+        scan_in_prologue = false;
+      if(!(it->is_shared_write() || it->is_shared_read()))
+        continue;
+      if(!can_cast_expr<symbol_exprt>(it->ssa_lhs))
+        continue;
+      if(scan_in_prologue && it->source.thread_nr == 0)
+        continue;
+      const auto id = it->ssa_lhs.get_l1_object_identifier();
+      (it->is_shared_write() ? var_writers : var_readers)[id].insert(
+        it->source.thread_nr);
+    }
+  }
+  const unsigned cs_rule = this->cs_reduction;
+  const auto others =
+    [](
+      const std::unordered_map<irep_idt, std::unordered_set<std::size_t>> &m,
+      const irep_idt &id,
+      std::size_t t) {
+      const auto f = m.find(id);
+      if(f == m.end())
+        return false;
+      for(const auto u : f->second)
+        if(u != t)
+          return true;
+      return false;
+    };
+  // Rule 4 (context-switch points, lock-protected data; Lipton movers): if
+  // every access to x, in every thread, happens while that thread holds the
+  // same mutex m, no other thread can touch x between this thread's
+  // acquisition of m and its access, so the access commutes with every other
+  // thread's step and may join the previous block. Only the acquisition (a
+  // write to m, which others also access) keeps its switch point.
+  // Conservative choices: a lock is an object written both in
+  // pthread_mutex_lock and in pthread_mutex_unlock; it is held only after a
+  // write in pthread_mutex_lock, and any write to it from another function
+  // (unlock, cond_wait, ...) releases it; an acquisition counts for an access
+  // only if its guard is true or identical to the access's guard; the mutex
+  // shadow array and symbolically indexed mutexes are never locks here.
+  std::unordered_set<irep_idt> lock_keys;
+  {
+    std::unordered_set<irep_idt> in_lock, in_unlock;
+    for(const auto &st : ssa_steps)
+    {
+      if(!st.is_shared_write() || !can_cast_expr<symbol_exprt>(st.ssa_lhs))
+        continue;
+      const auto id = st.ssa_lhs.get_l1_object_identifier();
+      if(st.source.function_id == "pthread_mutex_lock")
+        in_lock.insert(id);
+      else if(st.source.function_id == "pthread_mutex_unlock")
+        in_unlock.insert(id);
+    }
+    for(const auto &k : in_lock)
+      if(in_unlock.count(k))
+        lock_keys.insert(k);
+  }
+  // --summarise-guards writes a callee's exit guard g as g0 && b, with b a
+  // fresh symbol defined as g by a GUARD assignment; b => each conjunct of g.
+  std::map<exprt, exprt> guard_definitions;
+  for(const auto &st : ssa_steps)
+    if(
+      st.is_assignment() &&
+      st.assignment_type == symex_targett::assignment_typet::GUARD)
+      guard_definitions.emplace(st.ssa_lhs, st.ssa_rhs);
+  // a => b when every conjunct of b is a conjunct of a, after unfolding
+  // defined guard symbols in a (syntactic, sound).
+  const auto guard_implies = [&guard_definitions](
+                               const exprt &a, const exprt &b) {
+    if(b.is_true() || a == b)
+      return true;
+    std::set<exprt> ca;
+    const auto add = [&](const exprt &e, const auto &self) -> void {
+      if(e.id() == ID_and)
+        for(const auto &op : e.operands())
+          self(op, self);
+      else
+      {
+        if(!ca.insert(e).second)
+          return;
+        const auto d = guard_definitions.find(e);
+        if(d != guard_definitions.end())
+          self(d->second, self);
+      }
+    };
+    add(a, add);
+    bool all = true;
+    const auto check = [&](const exprt &e, const auto &self) -> void {
+      if(e.id() == ID_and)
+        for(const auto &op : e.operands())
+          self(op, self);
+      else if(!e.is_true() && !ca.count(e))
+        all = false;
+    };
+    check(b, check);
+    return all;
+  };
+  std::unordered_map<irep_idt, std::set<irep_idt>> protected_by;
+  {
+    std::unordered_set<irep_idt> unprotected;
+    std::map<std::size_t, std::map<irep_idt, exprt>> held;
+    bool scan_in_prologue = (prologue_end_step != ssa_steps.end());
+    for(auto it = ssa_steps.begin(); it != ssa_steps.end(); ++it)
+    {
+      if(scan_in_prologue && it == prologue_end_step)
+        scan_in_prologue = false;
+      if(!(it->is_shared_write() || it->is_shared_read()))
+        continue;
+      if(!can_cast_expr<symbol_exprt>(it->ssa_lhs))
+        continue;
+      const std::size_t t = it->source.thread_nr;
+      const auto id = it->ssa_lhs.get_l1_object_identifier();
+      const auto &fn = it->source.function_id;
+      if(lock_keys.count(id))
+      {
+        if(it->is_shared_write())
+        {
+          if(fn == "pthread_mutex_lock")
+            held[t][id] = it->guard;
+          else
+            held[t].erase(id);
+        }
+        continue;
+      }
+      if(fn == "pthread_mutex_lock" || fn == "pthread_mutex_unlock")
+        continue;
+      if(scan_in_prologue && t == 0)
+        continue;
+      if(unprotected.count(id))
+        continue;
+      std::set<irep_idt> h;
+      for(const auto &e : held[t])
+        if(guard_implies(it->guard, e.second))
+          h.insert(e.first);
+      const auto f = protected_by.find(id);
+      if(f == protected_by.end())
+        protected_by.emplace(id, h);
+      else
+      {
+        std::set<irep_idt> both;
+        for(const auto &k : f->second)
+          if(h.count(k))
+            both.insert(k);
+        f->second.swap(both);
+      }
+      if(protected_by[id].empty())
+      {
+        protected_by.erase(id);
+        unprotected.insert(id);
+      }
+    }
+  }
+  const auto may_join_block = [&](const SSA_stept &step, bool single_thread) {
+    if(single_thread && (!this->por || getenv("IEKKE_POR_TEV") != nullptr))
+      return true;
+    if(cs_rule < 1)
+      return false;
+    const auto id = step.ssa_lhs.get_l1_object_identifier();
+    const std::size_t t = step.source.thread_nr;
+    if(
+      cs_rule >= 2 && protected_by.count(id) &&
+      step.source.function_id != "pthread_mutex_lock" &&
+      step.source.function_id != "pthread_mutex_unlock")
+      return true;
+    if(others(var_writers, id, t))
+      return false;
+    if(step.is_shared_write() && others(var_readers, id, t))
+      return false;
+    return true;
+  };
 
   // Publication filter. A write to (or read of) a freshly allocated object,
   // performed before the allocating thread stores that object's address into
@@ -785,8 +971,12 @@ void lazy_pot::collect_reads_and_writes(
         // Idea 1. Gated to base mode only rather than disabled outright,
         // since unlike Idea 1 the base-mode win here is large and so far
         // exceptionless.
-        const bool thread_exclusive_var = !this->por && single_thread_variables.count(
-          s_it->ssa_lhs.get_l1_object_identifier()) > 0;
+        const bool thread_exclusive_var = may_join_block(*s_it,
+          single_thread_variables.count(
+            s_it->ssa_lhs.get_l1_object_identifier()) > 0);
+        cs_accesses++;
+        if(thread_exclusive_var)
+          cs_joined++;
         if (labels[s_it->source.thread_nr] == 0
               || (s_it->atomic_section_id == 0
                   && !(s_it->source.thread_nr == 0 && in_prologue)
@@ -894,8 +1084,12 @@ void lazy_pot::collect_reads_and_writes(
         // Idea 1. Gated to base mode only rather than disabled outright,
         // since unlike Idea 1 the base-mode win here is large and so far
         // exceptionless.
-        const bool thread_exclusive_var = !this->por && single_thread_variables.count(
-          s_it->ssa_lhs.get_l1_object_identifier()) > 0;
+        const bool thread_exclusive_var = may_join_block(*s_it,
+          single_thread_variables.count(
+            s_it->ssa_lhs.get_l1_object_identifier()) > 0);
+        cs_accesses++;
+        if(thread_exclusive_var)
+          cs_joined++;
         if (labels[s_it->source.thread_nr] == 0
               || (s_it->atomic_section_id == 0
                   && !(s_it->source.thread_nr == 0 && in_prologue)

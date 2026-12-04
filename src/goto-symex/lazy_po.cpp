@@ -160,6 +160,9 @@ void lazy_pot::operator()(
 
   collect_reads_and_writes(equation.SSA_steps);
   phase("collect-events");
+  log.status() << "context-switch points: " << (cs_accesses - cs_joined)
+               << " of " << cs_accesses << " shared accesses"
+               << messaget::eom;
 
   // LAZYPO_ROUND_BOUND=1 prints the static round bound (compute_round_bound)
   // and carries on; LAZYPO_ROUND_BOUND=only prints it and exits before any

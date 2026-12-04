@@ -1,0 +1,12 @@
+CORE
+main.c
+--unwind 2 --rounds 3 --no-por --cs-reduction lock
+^EXIT=10$
+^SIGNAL=0$
+^context-switch points: 32 of 61 shared accesses$
+^VERIFICATION FAILED$
+--
+^VERIFICATION SUCCESSFUL$
+--
+--cs-reduction lock must keep reachable violations on lock-protected data:
+main takes m after exactly one worker and sees x == 2 (off: 53 points).
