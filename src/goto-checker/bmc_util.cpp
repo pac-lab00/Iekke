@@ -796,6 +796,8 @@ void postprocess_equation(
 #include <solvers/prop/prop_conv_solver.h>
 #include <solvers/flattening/boolbv.h>
 
+static symex_target_equationt *por_last_equation = nullptr;
+
 std::chrono::duration<double> prepare_property_decider(
   propertiest &properties,
   symex_target_equationt &equation,
@@ -817,12 +819,18 @@ std::chrono::duration<double> prepare_property_decider(
   convert_symex_target_equation(
     equation, property_decider.get_decision_procedure(), ui_message_handler);
 
-  equation.convert_canonical_constraints(
-    property_decider.get_decision_procedure());
+  if(!iekke_por_last())
+    equation.convert_canonical_constraints(
+      property_decider.get_decision_procedure());
 
   property_decider.update_properties_goals_from_symex_target_equation(
     properties);
   property_decider.convert_goals();
+
+  // IEKKE_POR_LAST: converted in run_property_decider, after the goal
+  // disjunction, so that they are the last clauses of the formula.
+  if(iekke_por_last())
+    por_last_equation = &equation;
 
   mark_por_variables(
     property_decider.get_decision_procedure(),
@@ -987,6 +995,19 @@ void run_property_decider(
     [&properties](const irep_idt &property_id) {
       return is_property_to_check(properties.at(property_id).status);
     });
+
+  if(por_last_equation != nullptr)
+  {
+    auto *pcs = dynamic_cast<prop_conv_solvert *>(
+      &property_decider.get_decision_procedure());
+    INVARIANT(pcs != nullptr, "IEKKE_POR_LAST needs a propositional solver");
+    symex_target_equationt *eq = por_last_equation;
+    decision_proceduret *dp = &property_decider.get_decision_procedure();
+    pcs->after_post_process = [eq, dp]() {
+      eq->convert_canonical_constraints(*dp);
+    };
+    por_last_equation = nullptr;
+  }
 
   auto const sat_solver_start = std::chrono::steady_clock::now();
 

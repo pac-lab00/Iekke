@@ -451,6 +451,12 @@ decision_proceduret::resultt prop_conv_solvert::dec_solve()
     log.statistics() << "Post-processing" << messaget::eom;
     finish_eager_conversion();
     post_processing_done = true;
+    if(after_post_process)
+    {
+      auto f = std::move(after_post_process);
+      after_post_process = nullptr;
+      f();
+    }
 
     const auto post_process_stop = std::chrono::steady_clock::now();
     std::chrono::duration<double> post_process_runtime =

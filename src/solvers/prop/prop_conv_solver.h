@@ -9,6 +9,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #ifndef CPROVER_SOLVERS_PROP_PROP_CONV_SOLVER_H
 #define CPROVER_SOLVERS_PROP_PROP_CONV_SOLVER_H
 
+#include <functional>
 #include <map>
 #include <string>
 
@@ -112,6 +113,13 @@ public:
 
 protected:
   bool post_processing_done = false;
+
+public:
+  /// Experiment (IEKKE_POR_LAST): run once after post-processing, so that
+  /// the constraints it adds are the last clauses of the formula.
+  std::function<void()> after_post_process;
+
+protected:
 
   /// Get a _boolean_ value from the model if the formula is satisfiable.
   /// If the argument is not a boolean expression from the formula,

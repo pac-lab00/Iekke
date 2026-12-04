@@ -518,6 +518,15 @@ bool drop_por_all()
 }
 } // namespace
 
+// Experiment (mixed POR/no-POR portfolio): IEKKE_POR_LAST converts every POR
+// constraint after the goals, so the DIMACS is the no-POR formula followed by
+// the POR clauses as a suffix, which a solver can leave out.
+bool iekke_por_last()
+{
+  static const bool b = getenv("IEKKE_POR_LAST") != nullptr;
+  return b;
+}
+
 void symex_target_equationt::convert_constraints(
   decision_proceduret &decision_procedure)
 {
@@ -529,6 +538,11 @@ void symex_target_equationt::convert_constraints(
     // first-read") is converted here, next to the exec literals it depends
     // on: the formula is the same either way, but the SAT variable numbering
     // is not, and Glucose is sensitive to it.
+    if(iekke_por_last() && step.is_constraint() && is_por_constraint(step))
+    {
+      ++step_index;
+      continue;
+    }
     if(drop_por_all() && step.is_constraint() && is_por_constraint(step))
     {
       step.converted = true;

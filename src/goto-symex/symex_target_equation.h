@@ -25,6 +25,9 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "ssa_step.h"
 #include "symex_target.h"
+
+/// IEKKE_POR_LAST experiment knob, see symex_target_equation.cpp
+bool iekke_por_last();
 // #include "partial_order_concurrency.h"
 
 class decision_proceduret;
