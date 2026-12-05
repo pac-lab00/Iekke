@@ -278,8 +278,13 @@ std::unique_ptr<solver_factoryt::solvert> solver_factoryt::get_default()
   // Same guard as --glucose below: without --rounds the memory-model encoding
   // hands its ordering constraints to the Deagle solver, so Kissat would drop
   // them and report violations on safe programs (fib_safe-10, 2026-12-03).
+  // Not under --datarace either: the race check solves again after a
+  // satisfiable answer, and in-process Kissat is not incremental (it aborted:
+  // "kissat_add: incremental solving not supported", regression
+  // kissat-datarace-resolve).
   if(
     options.get_bool_option("kissat") &&
+    !options.get_bool_option("datarace") &&
     !(options.get_unsigned_int_option("rounds") == 0 &&
       (options.get_bool_option("deagle-closure") ||
        options.get_bool_option("deagle-icd") ||

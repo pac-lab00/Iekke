@@ -1,0 +1,13 @@
+CORE
+main.c
+--cbmc-memory-model --datarace --no-assertions --no-por --unwind 2 --allow-pointer-unsoundness --kissat
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^VERIFICATION SUCCESSFUL$
+incremental solving not supported
+--
+--kissat with --datarace: the race check solves again after a satisfiable
+answer; in-process Kissat is not incremental and aborted. The run must fall
+back to an incremental solver and report the race.
