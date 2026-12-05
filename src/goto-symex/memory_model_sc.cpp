@@ -327,7 +327,12 @@ void memory_model_sct::clock_canonical_rf(
       previous = block.back();
       if(p == equation.SSA_steps.end())
         continue;
-      if(enable_datarace && block_can_race(block))
+      // The rule places e right after p: when p is in a candidate race
+      // pair, that placement can fill the gap the race needs after p, so
+      // e is left free too (atomic-qual-control-int.c: the race on x was
+      // lost with only the racing blocks left free).
+      if(
+        enable_datarace && (block_can_race(block) || in_race_pair.count(p)))
       {
         ++race_free;
         continue;

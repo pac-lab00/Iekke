@@ -1,0 +1,11 @@
+CORE
+main.c
+--datarace --no-assertions --allow-pointer-unsoundness --cbmc-memory-model --round-clock auto --unwind 2 --clock-por-rf
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^VERIFICATION SUCCESSFUL$
+--
+--clock-por-rf under --datarace must not lose a plain write/write race (atomic-qual-control-int,
+SV-COMP): leaving the racing blocks free is not enough.
