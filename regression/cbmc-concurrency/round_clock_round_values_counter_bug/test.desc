@@ -1,0 +1,12 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --hybrid-round-values --unwind 5 --verbosity 8
+^Round values: m, [0-9][0-9]*R/[0-9][0-9]*W
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+The same program asserting the count is not 12: the per-round values must
+not exclude the execution where every increment happens.

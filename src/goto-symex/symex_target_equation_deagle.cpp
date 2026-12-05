@@ -635,29 +635,29 @@ void symex_target_equationt::build_with_map(std::map<std::string, exprt>& with_m
       continue;
 
     auto& left = e_it->ssa_lhs;
-    const exprt *store = &e_it->ssa_rhs;
-    // A store through a pointer that may point elsewhere is conditional:
-    // arr#2 = (p == &arr ? with(arr#1, i, value) : arr#1). Its index is the
-    // with's all the same; the condition is recorded by
-    // build_available_cond_map. Without this, two stores of different
-    // threads to different cells of a symbolic-size heap array were paired
-    // with no index condition: a false race (pthread-lit/sssc12_variant).
-    if(store->id() == ID_if)
+    const exprt *point = &e_it->ssa_rhs;
+    // A store through a pointer with this object among its targets is
+    // `c ? with(old, i, v) : old` (either way round): a point update of
+    // element i where c holds. Not recognised, the two stores a[i] = x and
+    // a[j] = y of two threads were paired with no index condition and raced
+    // for i != j (per-thread-array-index), once array stores were paired at
+    // all.
+    if(point->id() == ID_if)
     {
-      const if_exprt &ite = to_if_expr(*store);
+      const if_exprt &ite = to_if_expr(*point);
       if(
         ite.true_case().id() == ID_with &&
         to_with_expr(ite.true_case()).old() == ite.false_case())
-        store = &ite.true_case();
+        point = &ite.true_case();
       else if(
         ite.false_case().id() == ID_with &&
         to_with_expr(ite.false_case()).old() == ite.true_case())
-        store = &ite.false_case();
+        point = &ite.false_case();
     }
-    if(store->id() != ID_with)
+    if(point->id() != ID_with || point->operands().size() != 3)
       continue;
-    auto& old = to_with_expr(*store).old();
-    auto index = to_with_expr(*store).where();
+    auto& old = to_with_expr(*point).old();
+    auto index = to_with_expr(*point).where();
 
     std::string left_str = left.get_identifier().c_str();
     with_map[left_str] = index;

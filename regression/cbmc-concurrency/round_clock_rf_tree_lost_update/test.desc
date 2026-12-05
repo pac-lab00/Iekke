@@ -1,0 +1,12 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --hybrid-rf-tree --hybrid-array-rf --unwind 2 --verbosity 8
+^Read-from tree: [1-9][0-9]* objects
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+Unlocked increments lose an update: the read of the second thread must be
+able to see the initial value (no candidate of the first thread before it).

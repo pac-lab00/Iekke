@@ -1,0 +1,13 @@
+CORE
+main.c
+--datarace --no-assertions --unwind 3 --unwinding-assertions --cbmc-memory-model --round-clock auto --race-cutoff --spin-loop-reduction
+^EXIT=0$
+^SIGNAL=0$
+Race cutoff: applies
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+--
+A family of 10000 threads: the branch on g becomes nondeterministic, the family
+is cut at two threads, and race freedom is proved for every family size. With
+--spin-loop-reduction the join loop must stay recognised as a family loop.

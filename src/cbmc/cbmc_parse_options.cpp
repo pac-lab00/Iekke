@@ -63,6 +63,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <goto-programs/loop_ids.h>
 #include <goto-programs/process_goto_program.h>
 #include <util/string2int.h>
+#include <goto-symex/race_cutoff.h>
 #include <goto-symex/symmetric_arrays.h>
 #include <goto-programs/read_goto_binary.h>
 #include <goto-programs/remove_skip.h>
@@ -277,6 +278,16 @@ void cbmc_parse_optionst::get_command_line_options(optionst &options)
     options.set_option("por", true);
   }
 
+  // --rr-read-from: reads of the round-robin encoding choose the write they
+  // read from instead of the per-round chain (lazy_po_rf.cpp); same switch
+  // as LAZYPO_READ_FROM=1
+  if(cmdline.isset("rr-read-from"))
+    setenv("LAZYPO_READ_FROM", "1", 1);
+  // --index-chain-rf: with --index-chain, read-from flags tied to the index
+  // (lazy_po_base.cpp, create_read_constraints)
+  if(cmdline.isset("index-chain-rf"))
+    setenv("LAZYPO_INDEX_RF", "1", 1);
+
   // --round-clock: see the clock comment in partial_order_concurrency.h.
   // Only CBMC's SC partial-order encoding (--cbmc-memory-model, no --rounds)
   // reads it.
@@ -307,7 +318,18 @@ void cbmc_parse_optionst::get_command_line_options(optionst &options)
     options.set_option("round-clock", value);
     if(cmdline.isset("clock-por"))
       options.set_option("clock-por", true);
+    if(cmdline.isset("clock-por-rf"))
+      options.set_option("clock-por-rf", true);
+    if(cmdline.isset("hybrid-round-values"))
+      options.set_option("hybrid-round-values", true);
+    if(cmdline.isset("hybrid-rf-tree"))
+      options.set_option("hybrid-rf-tree", true);
   }
+
+  // element-wise arrays: under --round-clock (element_read_from) or with a
+  // Deagle ordering solver (virtual_cells)
+  if(cmdline.isset("hybrid-array-rf"))
+    options.set_option("hybrid-array-rf", true);
 
   // Give an array allocated with a non-constant number of elements n a
   // constant number K, under the condition n <= K, cut like an unwinding
@@ -1110,6 +1132,16 @@ int cbmc_parse_optionst::get_goto_program(
     log.status() << "Spin-loop reduction: "
                  << spin_loop_reduction(goto_model) << " loop(s)"
                  << messaget::eom;
+
+  // --race-cutoff: under --datarace, two threads per family decide race
+  // freedom when no control flow or address depends on shared data
+  // (goto-symex/race_cutoff.cpp)
+  if(cmdline.isset("race-cutoff") && cmdline.isset("datarace"))
+    race_cutoff(goto_model, ui_message_handler);
+  // --assert-cutoff: the same for assertions "counter = 0" under the counter
+  // discipline
+  if(cmdline.isset("assert-cutoff") && !cmdline.isset("datarace"))
+    race_cutoff(goto_model, ui_message_handler, true);
 
   // --static-race-check: decide race freedom on the goto program, before
   // any unwinding (static_race_check.cpp), and stop

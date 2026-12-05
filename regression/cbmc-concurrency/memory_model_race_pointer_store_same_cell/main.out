@@ -1,0 +1,96 @@
+Iëkke version 2.0 (based on Deagle 4.1.0) 64-bit x86_64 linux
+which contains:
+CBMC version 5.67.0 (3781a585-dirty) 64-bit x86_64 linux
+Parsing main.c
+Converting
+Type-checking main
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+file <builtin-library-__spawned_thread> line 26 function __spawned_thread: replacing function pointer by 1 possible targets
+Generic Property Instrumentation
+Running with 8 object bits, 24 offset bits (default)
+Starting Bounded Model Checking
+**** WARNING: no body for function __CPROVER_run_thread_key_dtors
+points-to sets of shared pointers converged after 1 seeded symex pass(es)
+Unwinding successfully
+BDD prune: removed 0 shared accesses with a contradictory guard in 6.3545e-05s
+Start removing dummy accesses: 246 steps before removal
+datas#3 is dummy and removed
+datas#7 is dummy and removed
+244 steps after removal
+Handling datarace with no aid
+The number of races before filter: 16
+The number of races after filter: 16
+The number of race categories before filter: 5
+The number of race categories after filter: 5
+	4(1) - 5(1) datas
+	9(1) - 5(1) datas
+	5(1) - 5(1) datas$object
+	40(1) - 5(1) symex_dynamic::dynamic_object1
+	5(1) - 5(1) symex_dynamic::dynamic_object1
+Races between line 4 - line 5:
+	datas#1 datas#4 with condition ¬goto_symex::\guard#1
+	datas#1 datas#5 with condition ¬goto_symex::\guard#1
+	datas#1 datas#6 with condition ¬goto_symex::\guard#1
+	datas#1 datas#8 with condition ¬goto_symex::\guard#1
+	datas#1 datas#9 with condition ¬goto_symex::\guard#1
+	datas#1 datas#10 with condition ¬goto_symex::\guard#1
+Races between line 9 - line 5:
+	datas#2 datas#4 with condition ¬goto_symex::\guard#1
+	datas#2 datas#5 with condition ¬goto_symex::\guard#1
+	datas#2 datas#6 with condition ¬goto_symex::\guard#1
+	datas#2 datas#8 with condition ¬goto_symex::\guard#1
+	datas#2 datas#9 with condition ¬goto_symex::\guard#1
+	datas#2 datas#10 with condition ¬goto_symex::\guard#1
+Races between line 5 - line 5:
+	datas$object#1 datas$object#2 with condition ¬goto_symex::\guard#1 ∧ ¬(datas#4 = address_of(symex_dynamic::dynamic_object1[0])) ∧ ¬(datas#8 = address_of(symex_dynamic::dynamic_object1[0])) ∧ ¬(datas#6 = address_of(symex_dynamic::dynamic_object1[0])) ∧ ¬(datas#10 = address_of(symex_dynamic::dynamic_object1[0]))
+Races between line 40 - line 5:
+	symex_dynamic::dynamic_object1#1 symex_dynamic::dynamic_object1#4 with condition ¬goto_symex::\guard#1 ∧ datas#4 = address_of(symex_dynamic::dynamic_object1[0]) ∧ datas#5 = address_of(symex_dynamic::dynamic_object1[0])
+	symex_dynamic::dynamic_object1#1 symex_dynamic::dynamic_object1#7 with condition ¬goto_symex::\guard#1 ∧ datas#8 = address_of(symex_dynamic::dynamic_object1[0]) ∧ datas#9 = address_of(symex_dynamic::dynamic_object1[0])
+Races between line 5 - line 5:
+	symex_dynamic::dynamic_object1#4 symex_dynamic::dynamic_object1#7 with condition ¬goto_symex::\guard#1 ∧ datas#4 = address_of(symex_dynamic::dynamic_object1[0]) ∧ datas#8 = address_of(symex_dynamic::dynamic_object1[0]) ∧ datas#5 = address_of(symex_dynamic::dynamic_object1[0]) ∧ datas#9 = address_of(symex_dynamic::dynamic_object1[0])
+Runtime Symex: 0.0203554s
+no --rounds given for a concurrent program: falling back to the memory-model encoding, which is known to report violations on race-free programs in this build. Pass --rounds N (e.g. 3) for the round-robin encoding this tool is validated with.
+Round clock: 3 rounds (given)
+Adding SC constraints
+Shared __CPROVER_threads_exited: 2R/3W
+Shared __CPROVER_next_thread_id: 1R/3W
+Shared __CPROVER_thread_return_values: 2R/3W
+Shared datas: 6R/2W
+Shared symex_dynamic::dynamic_object1: 2R/4W
+size of program expression: 2081 steps
+no slicing due to threads
+Generated 0 VCC(s), 0 remaining after simplification
+Runtime Postprocess Equation: 0.0134537s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.00608301s
+Running propositional reduction
+Post-processing
+Runtime Post-process: 0.00246636s
+Solving with MiniSAT 2.2.1 with simplifier
+6602 variables, 18684 clauses
+Solver finishes with 47 conflicts, 1191 decisions, and 37079 propagations.
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 0.00404568s
+Runtime decision procedure: 0.0104368s
+Running propositional reduction
+Solving with MiniSAT 2.2.1 with simplifier
+6602 variables, 18685 clauses
+Solver finishes with 157 conflicts, 1470 decisions, and 90944 propagations.
+SAT checker: instance is UNSATISFIABLE
+Runtime Solver: 0.00181539s
+Runtime decision procedure: 0.00182435s
+
+** Results:
+[nodatarace.assertion.0] No data races on variable datas between line 4 and line 5: SUCCESS
+[nodatarace.assertion.1] No data races on variable datas between line 9 and line 5: SUCCESS
+[nodatarace.assertion.2] No data races on variable datas$object between line 5 and line 5: SUCCESS
+[nodatarace.assertion.3] No data races on variable symex_dynamic::dynamic_object1 between line 40 and line 5: SUCCESS
+[nodatarace.assertion.4] No data races on variable symex_dynamic::dynamic_object1 between line 5 and line 5: FAILURE
+
+** 1 of 5 failed (2 iterations)
+VERIFICATION FAILED
+EXIT=10
+SIGNAL=0

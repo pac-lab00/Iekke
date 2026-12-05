@@ -1,0 +1,12 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --hybrid-rf-tree --hybrid-array-rf --unwind 2 --verbosity 8
+^Read-from tree: [1-9][0-9]* objects
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+--
+Locked increments of a[J] by two threads: the latest write before each read,
+per thread then across threads, must give 2.

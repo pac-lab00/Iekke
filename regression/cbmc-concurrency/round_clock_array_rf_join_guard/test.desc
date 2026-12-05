@@ -1,0 +1,15 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --hybrid-array-rf --verbosity 8
+^Element read-from: __CPROVER_threads_exited, [1-9][0-9]* element reads
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+--
+pthread_join reads __CPROVER_threads_exited[id] in the guard of every later
+step, shared accesses included. The first version rewrote the element read
+in ordinary steps only; the events kept the old array read in their guards,
+which then had no write to read from, and this safe program was reported
+FAILED.

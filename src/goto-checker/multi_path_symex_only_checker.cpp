@@ -20,6 +20,7 @@ Author: Daniel Kroening, Peter Schrammel
 #include <util/simplify_expr.h>
 #include <util/ui_message.h>
 
+#include <goto-symex/race_cutoff.h>
 #include <goto-symex/show_program.h>
 #include <goto-symex/show_vcc.h>
 #include <goto-symex/thread_exclusivity.h>
@@ -280,10 +281,22 @@ void multi_path_symex_only_checkert::setup_thread_analyses()
             }
             largest = std::max(largest, n);
           }
-          if(largest > effective_bound)
-            effective_bound = static_cast<unsigned>(largest);
+          // The bound counts visits of the loop head, and a family of n
+          // threads visits it n + 1 times: the last visit only finds the loop
+          // condition false. A bound of n cut that visit and reported an
+          // unwinding failure for a loop that had created every thread
+          // (racemacros with N = 2 under the default bound 2).
+          if(largest != 0 && largest + 1 > effective_bound)
+            effective_bound = static_cast<unsigned>(largest + 1);
         }
 
+        // --race-cutoff (race_cutoff.cpp): two threads per family decide
+        // the property, so the families are cut at two and the cut is exact
+        if(ns.get_symbol_table().has_symbol(RACE_CUTOFF_MARK))
+        {
+          effective_bound = 2;
+          symex.thread_creation_cut_exact = true;
+        }
         symex.thread_creation_bound = effective_bound;
         log.statistics() << "Thread-management loops recognised: "
                          << symex.thread_management_loops.size()

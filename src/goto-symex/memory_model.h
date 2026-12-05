@@ -14,6 +14,8 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 
 #include "partial_order_concurrency.h"
 
+bool rf_prune_enabled();
+
 class memory_model_baset : public partial_order_concurrencyt
 {
 public:
@@ -54,6 +56,18 @@ public:
     event_it y,
     const event_listt &shared_events);
   exprt array_find_index(symex_target_equationt &equation, event_it event);
+  /// race slots: "thread u has an event in round k", per (k, u)
+  std::map<std::pair<std::size_t, unsigned>, symbol_exprt> slot_occupied;
+  /// race slots: per (event, after?), whether the nearest event of its
+  /// thread that happens after (before) it exists, and its clock
+  std::map<std::pair<const void *, bool>, std::pair<symbol_exprt, symbol_exprt>>
+    race_neighbour;
+  /// race slots: a thread's shared events in program order (or reversed)
+  std::map<std::pair<unsigned, bool>, std::vector<event_it>> race_thread_line;
+  /// race slots: per (event f, direction), the first event from f on (f
+  /// included) that happens: exists, clock
+  std::map<std::pair<const void *, bool>, std::pair<symbol_exprt, symbol_exprt>>
+    race_from;
   // __SZH_ADD_END__
 
   // __WP_ADD_BEGIN__
@@ -73,8 +87,26 @@ protected:
 
   // This gives us the choice symbol for an R-W pair;
   // built by the method below.
+  struct rf_statst
+  {
+    std::size_t candidates = 0;
+    std::size_t pruned = 0;
+  };
+  static rf_statst &rf_stats();
+
   typedef std::map<std::pair<event_it, event_it>, symbol_exprt> choice_symbolst;
   choice_symbolst choice_symbols;
+
+  /// addresses whose reads element_read_from answers: read_from skips them
+  std::set<irep_idt> elementwise_addresses;
+
+  /// addresses whose reads round_values answers: read_from and the write
+  /// serialisation skip them
+  std::set<irep_idt> round_value_addresses;
+
+  /// addresses whose reads rf_tree answers: read_from and the write
+  /// serialisation skip them
+  std::set<irep_idt> rf_tree_addresses;
 
   /// For each read `r` from every address we collect the choice symbols `S`
   ///   via \ref register_read_from_choice_symbol (for potential read-write

@@ -17,12 +17,18 @@ SRC = auto_objects.cpp \
       lazy_po_private.cpp \
       lazy_po_rounds.cpp \
       lazy_po_symbols.cpp \
+      lazy_po_rf.cpp \
       lazy_po_symmetry.cpp \
       lazy_po_windows.cpp \
       round_bound.cpp \
+      race_cutoff.cpp \
       memory_model.cpp \
       memory_model_pso.cpp \
       memory_model_sc.cpp \
+      memory_model_elem_rf.cpp \
+      memory_model_round_values.cpp \
+      memory_model_cells.cpp \
+      memory_model_rf_tree.cpp \
       memory_model_tso.cpp \
       memory_model_general.cpp \
       memory_model_general_cutter.cpp \

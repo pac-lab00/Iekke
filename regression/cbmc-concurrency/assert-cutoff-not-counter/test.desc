@@ -1,0 +1,10 @@
+CORE
+main.c
+--unwind 3 --unwinding-assertions --cbmc-memory-model --round-clock auto --assert-cutoff
+Assertion cutoff: not applicable .an assertion that is not counter = 0
+^SIGNAL=0$
+--
+^warning: ignoring
+Assertion cutoff: applies
+--
+g <= 1 is not a check counter = 0: the counter theorem does not cover it.

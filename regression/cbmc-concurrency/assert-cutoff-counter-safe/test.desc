@@ -1,0 +1,12 @@
+CORE
+main.c
+--unwind 3 --unwinding-assertions --cbmc-memory-model --round-clock auto --assert-cutoff
+^EXIT=0$
+^SIGNAL=0$
+Assertion cutoff: applies
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+--
+Counter discipline under a lock, 10000 threads: two threads decide the
+assertion g == 0 for every number of threads.

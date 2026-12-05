@@ -1246,10 +1246,20 @@ void goto_symext::symex_datarace(
         auto& first_index = with_map[first_str];
         auto& second_index = with_map[second_str];
 
-        equal_exprt equality(first_index, second_index);
+        equal_exprt equality(
+          first_index,
+          typecast_exprt::conditional_cast(second_index, first_index.type()));
         simplify(equality, ns);
 
         conds.push_back(equality);
+        // a conditional store (through a pointer) takes effect where its
+        // condition holds, as in Method 2
+        for(const auto *str : {&first_str, &second_str})
+        {
+          auto cond_it = available_cond_map.find(*str);
+          if(cond_it != available_cond_map.end())
+            conds.push_back(cond_it->second);
+        }
       }
       else // Method 2
       {

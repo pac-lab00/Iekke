@@ -774,7 +774,17 @@ PROOF_UNWIND_MAX = 1024
 # every reachable state and lets a wait loop be fully unwound.
 PROOF_FLAGS = (flags.replace("--allow-pointer-unsoundness ", "")
                + "--allow-pointer-unsoundness --summarise-guards --infer-alloc-types --unwinding-assertions "
-               + "--spin-loop-reduction ")
+               + "--spin-loop-reduction "
+               # --race-cutoff (race_cutoff.cpp): race freedom for every size
+               # of a thread family from two of its threads, when no control
+               # flow or address depends on shared data; it only adds
+               # executions, and proof runs never report a race
+               + ("--race-cutoff " if "no-data-race.prp" in property_path
+                  else "")
+               # --assert-cutoff: the same for assertions "counter = 0"
+               # under the counter discipline (race_cutoff.cpp)
+               + ("--assert-cutoff " if "unreach-call.prp" in property_path
+                  else ""))
 # The round-robin encoding with partial-order reduction proves too once the
 # number of rounds covers every schedule: --infer-rounds computes, for the
 # unwound program, a round count R such that every execution has an
@@ -789,7 +799,7 @@ ROUNDS_PROOF_FLAGS = "--rounds 1 --infer-rounds --max-rounds 64 --por "
 # (+2 for data races), so it still covers every schedule; the run keeps
 # CBMC's clock when the bound reaches its cap. Smaller formulas, same
 # verdicts on the measured tasks. Off: not part of a shipped configuration.
-ROUND_CLOCK_IN_PROOF = False
+ROUND_CLOCK_IN_PROOF = True
 MEMORY_MODEL_PROOF_FLAGS = ("--cbmc-memory-model "
                             + ("--round-clock auto " if ROUND_CLOCK_IN_PROOF
                                else ""))
@@ -925,7 +935,7 @@ def prove(mode):
                 if not raise_loops(raised, cut):
                     return
                 continue
-            extra = "--rounds %d --no-por " % rounds
+            extra = "--cbmc-memory-model --round-clock %d " % rounds
             # the bug search showed the same unwinding race-free up to K
             # rounds: pairs whose later access runs within K are not checked
             if (unwind == "--unwind %d " % PROOF_UNWIND_START
@@ -978,6 +988,12 @@ def prove(mode):
             continue
         if verdict == "FAILED" and mode == "memory-model" and RACE:
             print("  -> a race in the encoding of all interleavings")
+            return
+        if verdict == "FAILED" and re.search(r"(Race|Assertion) cutoff: applies", out):
+            # --race-cutoff/--assert-cutoff make branches on shared data
+            # nondeterministic: a proof by them holds, a violation may not
+            # exist (28-race_reach_41/42-trylock: -16 each when reported)
+            print("  -> violation under the cutoff: no answer from it")
             return
         if verdict == "FAILED" and mode == "memory-model":
             # CBMC's encoding of all interleavings is exact within the

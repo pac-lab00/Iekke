@@ -1,0 +1,13 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --no-assertions --datarace --unwind 2
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+--
+Two threads store datas[0] and datas[1] through a pointer: the store is
+c ? with(old, i, v) : old, which build_with_map did not recognise, so the
+pair had no index condition and raced (per-thread-array-index, a false race
+once array stores were paired; FAILED before the fix).

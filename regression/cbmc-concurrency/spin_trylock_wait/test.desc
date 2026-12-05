@@ -1,0 +1,11 @@
+CORE
+main.c
+--spin-loop-reduction --unwind 3 --unwinding-assertions
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+--
+A failed trylock ends with a FENCE, which writes nothing under SC: the wait
+loop must be followed and its idle iterations cut, so the loop unwinds fully.

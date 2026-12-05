@@ -174,12 +174,25 @@ private:
     case ASSIGN:
       return true;
     case OTHER:
-      return i.get_other().get_statement() == ID_expression;
+      // A fence (the FENCE instruction __CPROVER_fence becomes) orders memory
+      // accesses and writes nothing: under sequential consistency it has no
+      // effect. Refused, it made every loop calling a pthread model that ends
+      // with one unfollowable -- `while(pthread_mutex_trylock(&m)) {}` was
+      // never reduced and never fully unwound (28-race_reach_41-trylock).
+      return i.get_other().get_statement() == ID_expression ||
+             i.get_other().get_statement() == ID_fence;
     case FUNCTION_CALL:
     {
       const irep_idt callee = callee_of(i);
       if(callee.empty())
         return false; // through a function pointer
+      // A loop joining threads is a thread-management loop
+      // (goto-symex/thread_spawn_loops.h), not a wait loop: a join blocks
+      // until the thread ends and never repeats. Instrumented, it was no
+      // longer recognised, and the thread-creation bound and --race-cutoff
+      // stopped applying to it.
+      if(callee == "pthread_join")
+        return false;
       const atomict a = atomic_kind(callee);
       if(a == atomict::CAS)
         return cas_expected(i, fn).is_not_nil();
@@ -426,7 +439,8 @@ void spin_loopst::count_writes(const irep_idt &fn, goto_programt &body,
       ++it;
     }
     else if(it->is_other() &&
-            it->get_other().get_statement() != ID_expression)
+            it->get_other().get_statement() != ID_expression &&
+            it->get_other().get_statement() != ID_fence)
     {
       auto inc =
         goto_programt::make_assignment(count, plus_exprt(count, one), loc);

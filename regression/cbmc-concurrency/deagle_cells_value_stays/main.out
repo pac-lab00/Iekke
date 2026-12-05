@@ -1,0 +1,64 @@
+Iëkke version 2.0 (based on Deagle 4.1.0) 64-bit x86_64 linux
+which contains:
+CBMC version 5.67.0 (2d16a5e8-dirty) 64-bit x86_64 linux
+Parsing main.c
+Converting
+Type-checking main
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+file <builtin-library-__spawned_thread> line 26 function __spawned_thread: replacing function pointer by 1 possible targets
+Generic Property Instrumentation
+Running with 8 object bits, 24 offset bits (default)
+Starting Bounded Model Checking
+Use Deagle's segment solver
+**** WARNING: no body for function __CPROVER_run_thread_key_dtors
+points-to sets of shared pointers converged after 1 seeded symex pass(es)
+Unwinding successfully
+BDD prune: removed 0 shared accesses with a contradictory guard in 0.000105993s
+Start removing dummy accesses: 150 steps before removal
+main::1::h!0@1#3 is dummy and removed
+J#6 is dummy and removed
+148 steps after removal
+Runtime Symex: 0.00859998s
+no --rounds given for a concurrent program: falling back to the memory-model encoding, which is known to report violations on race-free programs in this build. Pass --rounds N (e.g. 3) for the round-robin encoding this tool is validated with.
+Adding SC constraints
+Virtual cells: __CPROVER_threads_exited, 1 element reads x 2 writes
+Virtual cells: __CPROVER_thread_return_values, 0 element reads x 2 writes
+Virtual cells: a, 3 element reads x 2 writes
+Shared __CPROVER_threads_exited: 2R/2W
+Shared __CPROVER_next_thread_id: 1R/2W
+Shared __CPROVER_thread_return_values: 1R/2W
+Shared a: 4R/2W
+Shared J: 4R/2W
+Shared main::1::h!0@1: 1R/2W
+Shared memory_model::cell0: 1R/2W
+Shared memory_model::cell1: 1R/2W
+Shared memory_model::cell2: 1R/2W
+Shared memory_model::cell3: 1R/2W
+size of program expression: 208 steps
+no slicing due to threads
+Generated 1 VCC(s), 1 remaining after simplification
+Runtime Postprocess Equation: 0.00215366s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.00246453s
+Set Deagle segment solver's graph
+Running propositional reduction
+Post-processing
+Runtime Post-process: 0.000557299s
+Solving with Deagle's Segment Solver
+2424 variables, 4849 clauses
+SegmentSolver finishes with 31 conflicts, 834 decisions, and 7101 propagations. 7 theory propagations and 2 cycles included.
+SAT checker: instance is UNSATISFIABLE
+Runtime Solver: 0.00125493s
+Runtime decision procedure: 0.00758019s
+
+** Results:
+main.c function main
+[main.assertion.1] line 7 c6: SUCCESS
+
+** 0 of 1 failed (1 iterations)
+VERIFICATION SUCCESSFUL
+EXIT=0
+SIGNAL=0

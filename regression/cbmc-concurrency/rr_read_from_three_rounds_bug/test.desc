@@ -1,0 +1,12 @@
+CORE
+main.c
+--rounds 3 --no-por --rr-read-from --glucose --verbosity 8
+^read-from mode: [1-9][0-9]* objects
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+The bug needs three rounds (round_clock_two_rounds_miss is the 2-round
+pair); read-from mode must find it at 3, as the per-round chain does.

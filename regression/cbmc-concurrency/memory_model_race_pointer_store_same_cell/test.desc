@@ -1,0 +1,11 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --no-assertions --datarace --unwind 2
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+The same with both threads storing datas[0]: a race, which the index
+condition must keep.

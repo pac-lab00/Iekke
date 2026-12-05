@@ -15,6 +15,8 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <solvers/hardness_collector.h>
 
 #include <memory>
+#include <map>
+#include <vector>
 
 // Select one: basic solver or with simplification.
 // Note that the solver with simplifier isn't really robust
@@ -42,6 +44,19 @@ public:
   void set_assignment(literalt a, bool value) override;
 
   void set_por_variable(literalt a) override;
+  void set_probe_class(literalt a, int c) override;
+  void set_owner(literalt a, int o) override
+  {
+    if(a.is_constant())
+      return;
+    if(var_owner.size() <= a.var_no())
+      var_owner.resize(a.var_no() + 1, -2);
+    var_owner[a.var_no()] = o;
+  }
+  int get_owner(literalt a) const override
+  {
+    return a.is_constant() || a.var_no() >= var_owner.size() ? -3 : var_owner[a.var_no()];
+  }
 
   // extra MiniSat feature: solve with assumptions
   void set_assumptions(const bvt &_assumptions) override;
@@ -66,6 +81,32 @@ protected:
 
   void add_variables();
   bvt assumptions;
+
+  // LAZYPO_SHUFFLE_SEED=s: clauses are kept back and handed to Glucose in an
+  // order shuffled with seed s just before each solve. Same clauses, same
+  // variables: only the order the solver sees changes (measurement of the
+  // solver's sensitivity to clause order).
+  struct pendingt
+  {
+    double first;
+    bvt second;
+    bool por;
+  };
+  std::vector<pendingt> pending_clauses;
+  // LAZYPO_THREAD_SPLIT: per variable, -2 unseen, t if all its clauses come from
+  // thread t's statements, -1 (interface) otherwise; clauses per origin
+  std::vector<int> var_owner;
+  std::map<int, std::size_t> clauses_by_origin;
+  void note_origin(const bvt &bv, int origin);
+  // LAZYPO_LAZY_GLOBAL (with LAZYPO_SPLIT_PAIR): clauses of global origin (-1)
+  // are held back; after each SAT answer the falsified ones are added and the
+  // solver runs again (UNSAT without them is UNSAT with them)
+  std::vector<bvt> deferred_clauses;
+  // LAZYPO_LAZY_GROUP: statement each held-back clause comes from; a violated
+  // clause brings back every clause of its statement
+  std::vector<unsigned long> deferred_step;
+  std::size_t lazy_rounds = 0, lazy_added = 0;
+  void flush_pending_clauses();
 };
 
 class satcheck_glucose_no_simplifiert:

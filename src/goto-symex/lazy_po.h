@@ -262,6 +262,15 @@ private:
   /// objects whose chain carries the index of the last write instead of its
   /// value (--index-chain); a read then selects its value by that index
   std::set<irep_idt> index_chain_vars;
+
+  /// LAZYPO_READ_FROM=1 (experiment): objects whose reads choose the write
+  /// they read from instead of reading the per-round chain (lazy_po_rf.cpp)
+  std::set<irep_idt> read_from_vars;
+  bool read_from_mode() const;
+  bool read_from_eligible(const irep_idt &variable) const;
+  void create_read_from_constraints(
+    symex_target_equationt &equation,
+    messaget &log);
   std::map<irep_idt, std::size_t> index_chain_bits;
   /// per index-chain object: element 0 the value before the first write,
   /// element k the value written by the k-th write

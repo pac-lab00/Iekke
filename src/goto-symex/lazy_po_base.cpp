@@ -67,6 +67,12 @@ void lazy_pot::create_write_constraints(
   {
     if(this->writes.count(global_variable) == 0)
       continue;
+    if(read_from_eligible(global_variable))
+    {
+      // read-from mode: no chain for this object (lazy_po_rf.cpp)
+      read_from_vars.insert(global_variable);
+      continue;
+    }
     const ssa_exprt &initial =
       this->writes.at(global_variable).front().s_it->ssa_lhs;
     const typet chain_type = narrowed_type(global_variable, initial.type());
@@ -236,6 +242,8 @@ void lazy_pot::create_read_constraints(
     // array value for a read to be tied to
     if(array_rf_writes.count(global_variable) != 0)
       continue;
+    if(read_from_vars.count(global_variable) != 0)
+      continue;
     const bool implication_form = read_implication;
 
     if(index_chain_vars.count(global_variable) != 0)
@@ -273,6 +281,47 @@ void lazy_pot::create_read_constraints(
         if(ran.empty())
           continue;
         const exprt ran_any = disjunction(ran);
+        // LAZYPO_INDEX_RF=1 (experiment, --index-chain-rf): one read-from
+        // flag per candidate write, sel(k) <-> (the read runs and the index
+        // at its position is k), and sel(k) -> value = value of write k.
+        // Same executions as the selector below; the solver gets a boolean
+        // per write to decide or deduce, in place of a value selected by the
+        // index bits. No "some sel(k)" constraint: it is implied while the
+        // candidates are complete, and would cut executions if they were not.
+        static const bool index_rf = getenv("LAZYPO_INDEX_RF") != nullptr;
+        if(index_rf)
+        {
+          for(const std::size_t k : index_candidates(global_variable, read))
+          {
+            const symbol_exprt sel{
+              "rfsel::" + id2string(read.s_it->ssa_lhs.get_identifier()) +
+                "_W" + std::to_string(k),
+              bool_typet{}};
+            // Two implications, not an equality: CBMC flattens a constraint
+            // "symbol = formula" by reusing the formula's literal for the
+            // symbol, which would make sel(k) disappear and leave exactly the
+            // selector encoding (measured: identical formula).
+            const exprt is_k =
+              and_exprt{ran_any, equal_exprt{rf, from_integer(k, idx_type)}};
+            equation.constraint(
+              implies_exprt{sel, is_k},
+              "read constraint " + id2string(global_variable),
+              read.s_it->source);
+            equation.constraint(
+              implies_exprt{is_k, sel},
+              "read constraint " + id2string(global_variable),
+              read.s_it->source);
+            equation.constraint(
+              implies_exprt{
+                sel,
+                equal_exprt{
+                  read_value,
+                  typecast_exprt::conditional_cast(vals.at(k), read_type)}},
+              "read constraint " + id2string(global_variable),
+              read.s_it->source);
+          }
+          continue;
+        }
         for(const std::size_t k : index_candidates(global_variable, read))
         {
           equation.constraint(

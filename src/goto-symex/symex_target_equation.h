@@ -15,6 +15,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <algorithm>
 #include <iosfwd>
 #include <list>
+#include <unordered_map>
 
 #include <util/invariant.h>
 #include <util/merge_irep.h>
@@ -357,6 +358,12 @@ public:
   }
 
 protected:
+  /// LAZYPO_INTERLEAVE (util/clause_order.h): the clause key of each step
+  std::unordered_map<const SSA_stept *, double> clause_keys;
+  std::unordered_map<const SSA_stept *, int> constraint_location;
+  void compute_clause_keys();
+  void set_clause_key(const SSA_stept &step) const;
+
   messaget log;
 
   // for enforcing sharing in the expressions stored

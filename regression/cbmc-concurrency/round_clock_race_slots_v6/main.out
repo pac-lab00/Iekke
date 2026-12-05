@@ -1,0 +1,119 @@
+Iëkke version 2.0 (based on Deagle 4.1.0) 64-bit x86_64 linux
+which contains:
+CBMC version 5.67.0 (432435c0-dirty) 64-bit x86_64 linux
+Parsing main.c
+Converting
+Type-checking main
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+file <builtin-library-__spawned_thread> line 26 function __spawned_thread: replacing function pointer by 1 possible targets
+Generic Property Instrumentation
+Running with 8 object bits, 24 offset bits (default)
+Starting Bounded Model Checking
+**** WARNING: no body for function __CPROVER_run_thread_key_dtors
+points-to sets of shared pointers converged after 1 seeded symex pass(es)
+Unwinding successfully
+BDD prune: removed 0 shared accesses with a contradictory guard in 0.000215536s
+Start removing dummy accesses: 403 steps before removal
+main::1::a!0@1#3 is dummy and removed
+main::1::b!0@1#3 is dummy and removed
+main::1::d!0@1#3 is dummy and removed
+400 steps after removal
+Handling datarace with no aid
+The number of races before filter: 33
+The number of races after filter: 33
+The number of race categories before filter: 8
+The number of race categories after filter: 8
+	2(1) - 3(1) c
+	3(1) - 3(1) c
+	5(1) - 3(1) c
+	2(1) - 80(1) m
+	2(1) - 81(1) m
+	2(1) - 82(1) m
+	2(1) - 85(1) m
+	2(1) - 86(1) m
+Races between line 2 - line 3:
+	c#1 c#3 with condition cast(byte_extract_little_endian(m#3, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#3, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#3, 2, unsignedbv[16]) = 1)
+	c#1 c#4 with condition cast(byte_extract_little_endian(m#3, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#3, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#3, 2, unsignedbv[16]) = 1)
+	c#1 c#5 with condition cast(byte_extract_little_endian(m#11, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#11, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#11, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!2#2, unsignedbv[16]))
+	c#1 c#6 with condition cast(byte_extract_little_endian(m#11, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#11, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#11, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!2#2, unsignedbv[16]))
+	c#1 c#7 with condition cast(byte_extract_little_endian(m#19, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#19, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#19, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!3#2, unsignedbv[16]))
+	c#1 c#8 with condition cast(byte_extract_little_endian(m#19, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#19, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#19, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!3#2, unsignedbv[16]))
+Races between line 3 - line 3:
+	c#3 c#6 with condition (cast(byte_extract_little_endian(m#3, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#3, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#3, 2, unsignedbv[16]) = 1)) ∧ (cast(byte_extract_little_endian(m#11, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#11, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#11, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!2#2, unsignedbv[16])))
+	c#4 c#5 with condition (cast(byte_extract_little_endian(m#3, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#3, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#3, 2, unsignedbv[16]) = 1)) ∧ (cast(byte_extract_little_endian(m#11, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#11, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#11, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!2#2, unsignedbv[16])))
+	c#4 c#6 with condition (cast(byte_extract_little_endian(m#3, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#3, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#3, 2, unsignedbv[16]) = 1)) ∧ (cast(byte_extract_little_endian(m#11, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#11, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#11, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!2#2, unsignedbv[16])))
+	c#3 c#8 with condition (cast(byte_extract_little_endian(m#3, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#3, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#3, 2, unsignedbv[16]) = 1)) ∧ (cast(byte_extract_little_endian(m#19, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#19, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#19, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!3#2, unsignedbv[16])))
+	c#4 c#7 with condition (cast(byte_extract_little_endian(m#3, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#3, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#3, 2, unsignedbv[16]) = 1)) ∧ (cast(byte_extract_little_endian(m#19, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#19, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#19, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!3#2, unsignedbv[16])))
+	c#4 c#8 with condition (cast(byte_extract_little_endian(m#3, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#3, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#3, 2, unsignedbv[16]) = 1)) ∧ (cast(byte_extract_little_endian(m#19, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#19, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#19, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!3#2, unsignedbv[16])))
+	c#5 c#8 with condition (cast(byte_extract_little_endian(m#11, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#11, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#11, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!2#2, unsignedbv[16]))) ∧ (cast(byte_extract_little_endian(m#19, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#19, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#19, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!3#2, unsignedbv[16])))
+	c#6 c#7 with condition (cast(byte_extract_little_endian(m#11, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#11, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#11, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!2#2, unsignedbv[16]))) ∧ (cast(byte_extract_little_endian(m#19, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#19, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#19, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!3#2, unsignedbv[16])))
+	c#6 c#8 with condition (cast(byte_extract_little_endian(m#11, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#11, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#11, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!2#2, unsignedbv[16]))) ∧ (cast(byte_extract_little_endian(m#19, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#19, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#19, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!3#2, unsignedbv[16])))
+Races between line 5 - line 3:
+	c#2 c#4 with condition ((¬goto_symex::\guard#1 ∧ ((¬goto_symex::\guard#2 ∧ __CPROVER_threads_exited#2[cast(pthread_join::thread!0@1#1, signedbv[32])]) ∨ goto_symex::\guard#2)) ∨ goto_symex::\guard#1) ∧ ((¬goto_symex::\guard#3 ∧ ((¬goto_symex::\guard#4 ∧ __CPROVER_threads_exited#3[cast(pthread_join::thread!0@2#1, signedbv[32])]) ∨ goto_symex::\guard#4)) ∨ goto_symex::\guard#3) ∧ ((¬goto_symex::\guard#5 ∧ ((¬goto_symex::\guard#6 ∧ __CPROVER_threads_exited#4[cast(pthread_join::thread!0@3#1, signedbv[32])]) ∨ goto_symex::\guard#6)) ∨ goto_symex::\guard#5) ∧ (cast(byte_extract_little_endian(m#3, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#3, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#3, 2, unsignedbv[16]) = 1))
+	c#2 c#6 with condition ((¬goto_symex::\guard#1 ∧ ((¬goto_symex::\guard#2 ∧ __CPROVER_threads_exited#2[cast(pthread_join::thread!0@1#1, signedbv[32])]) ∨ goto_symex::\guard#2)) ∨ goto_symex::\guard#1) ∧ ((¬goto_symex::\guard#3 ∧ ((¬goto_symex::\guard#4 ∧ __CPROVER_threads_exited#3[cast(pthread_join::thread!0@2#1, signedbv[32])]) ∨ goto_symex::\guard#4)) ∨ goto_symex::\guard#3) ∧ ((¬goto_symex::\guard#5 ∧ ((¬goto_symex::\guard#6 ∧ __CPROVER_threads_exited#4[cast(pthread_join::thread!0@3#1, signedbv[32])]) ∨ goto_symex::\guard#6)) ∨ goto_symex::\guard#5) ∧ (cast(byte_extract_little_endian(m#11, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#11, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#11, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!2#2, unsignedbv[16])))
+	c#2 c#8 with condition ((¬goto_symex::\guard#1 ∧ ((¬goto_symex::\guard#2 ∧ __CPROVER_threads_exited#2[cast(pthread_join::thread!0@1#1, signedbv[32])]) ∨ goto_symex::\guard#2)) ∨ goto_symex::\guard#1) ∧ ((¬goto_symex::\guard#3 ∧ ((¬goto_symex::\guard#4 ∧ __CPROVER_threads_exited#3[cast(pthread_join::thread!0@2#1, signedbv[32])]) ∨ goto_symex::\guard#4)) ∨ goto_symex::\guard#3) ∧ ((¬goto_symex::\guard#5 ∧ ((¬goto_symex::\guard#6 ∧ __CPROVER_threads_exited#4[cast(pthread_join::thread!0@3#1, signedbv[32])]) ∨ goto_symex::\guard#6)) ∨ goto_symex::\guard#5) ∧ (cast(byte_extract_little_endian(m#19, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#19, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#19, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!3#2, unsignedbv[16])))
+Races between line 2 - line 80:
+	m#1 m#6 with condition cast(byte_extract_little_endian(m#3, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#3, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#3, 2, unsignedbv[16]) = 1)
+	m#1 m#14 with condition cast(byte_extract_little_endian(m#11, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#11, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#11, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!2#2, unsignedbv[16]))
+	m#1 m#22 with condition cast(byte_extract_little_endian(m#19, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#19, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#19, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!3#2, unsignedbv[16]))
+Races between line 2 - line 81:
+	m#1 m#8 with condition (cast(byte_extract_little_endian(m#3, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#3, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#3, 2, unsignedbv[16]) = 1)) ∧ goto_symex::\guard#7
+	m#1 m#16 with condition (cast(byte_extract_little_endian(m#11, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#11, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#11, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!2#2, unsignedbv[16]))) ∧ goto_symex::\guard#8
+	m#1 m#24 with condition (cast(byte_extract_little_endian(m#19, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#19, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#19, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!3#2, unsignedbv[16]))) ∧ goto_symex::\guard#9
+Races between line 2 - line 82:
+	m#1 m#2 with condition true
+	m#1 m#10 with condition true
+	m#1 m#18 with condition true
+Races between line 2 - line 85:
+	m#1 m#4 with condition cast(byte_extract_little_endian(m#3, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#3, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#3, 2, unsignedbv[16]) = 1)
+	m#1 m#12 with condition cast(byte_extract_little_endian(m#11, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#11, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#11, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!2#2, unsignedbv[16]))
+	m#1 m#20 with condition cast(byte_extract_little_endian(m#19, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#19, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#19, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!3#2, unsignedbv[16]))
+Races between line 2 - line 86:
+	m#1 m#5 with condition cast(byte_extract_little_endian(m#3, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#3, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#3, 2, unsignedbv[16]) = 1)
+	m#1 m#13 with condition cast(byte_extract_little_endian(m#11, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#11, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#11, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!2#2, unsignedbv[16]))
+	m#1 m#21 with condition cast(byte_extract_little_endian(m#19, 0, signedbv[8]), signedbv[32]) = 0 ∨ (¬(byte_extract_little_endian(m#19, 1, signedbv[8]) = 0) ∧ byte_extract_little_endian(m#19, 2, unsignedbv[16]) = cast(__CPROVER_thread_id!3#2, unsignedbv[16]))
+Runtime Symex: 0.040518s
+no --rounds given for a concurrent program: falling back to the memory-model encoding, which is known to report violations on race-free programs in this build. Pass --rounds N (e.g. 3) for the round-robin encoding this tool is validated with.
+Round clock: 4 rounds (given)
+Adding SC constraints
+Shared __CPROVER_threads_exited: 6R/4W
+Shared __CPROVER_next_thread_id: 5R/4W
+Shared __CPROVER_thread_return_values: 3R/4W
+Shared c: 4R/4W
+Shared m: 6R/10W
+Shared main::1::a!0@1: 1R/2W
+Shared main::1::b!0@1: 1R/2W
+Shared main::1::d!0@1: 1R/2W
+size of program expression: 2398 steps
+no slicing due to threads
+Generated 0 VCC(s), 0 remaining after simplification
+Runtime Postprocess Equation: 0.0284966s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.0210117s
+Running propositional reduction
+Post-processing
+Runtime Post-process: 0.00479308s
+Solving with MiniSAT 2.2.1 with simplifier
+25541 variables, 92030 clauses
+Solver finishes with 1821 conflicts, 5493 decisions, and 2669219 propagations.
+SAT checker: instance is UNSATISFIABLE
+Runtime Solver: 0.096215s
+Runtime decision procedure: 0.117658s
+
+** Results:
+[nodatarace.assertion.0] No data races on variable c between line 2 and line 3: SUCCESS
+[nodatarace.assertion.1] No data races on variable c between line 3 and line 3: SUCCESS
+[nodatarace.assertion.2] No data races on variable c between line 5 and line 3: SUCCESS
+[nodatarace.assertion.3] No data races on variable m between line 2 and line 80: SUCCESS
+[nodatarace.assertion.4] No data races on variable m between line 2 and line 81: SUCCESS
+[nodatarace.assertion.5] No data races on variable m between line 2 and line 82: SUCCESS
+[nodatarace.assertion.6] No data races on variable m between line 2 and line 85: SUCCESS
+[nodatarace.assertion.7] No data races on variable m between line 2 and line 86: SUCCESS
+
+** 0 of 8 failed (1 iterations)
+VERIFICATION SUCCESSFUL
+EXIT=0
+SIGNAL=0

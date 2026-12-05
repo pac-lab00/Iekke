@@ -114,6 +114,22 @@ public:
   /// (memory_model_baset::data_race).
   unsigned cs_reduction = 0;
 
+  /// --clock-por-rf: the paper's canonicality rules (RC, WC-AS, WC-PS) on
+  /// round clocks (memory_model_sct::clock_canonical_rf)
+  bool clock_por_rf = false;
+
+  /// --hybrid-array-rf: element reads of arrays answered by the latest write
+  /// to the element (memory_model_sct::element_read_from)
+  bool hybrid_array_rf = false;
+
+  /// --hybrid-round-values: per-(round, thread) values for objects with many
+  /// reads and writes (memory_model_sct::round_values)
+  bool hybrid_round_values = false;
+
+  /// --hybrid-rf-tree: reads answered by the latest write, per thread then
+  /// across threads (memory_model_sct::rf_tree)
+  bool hybrid_rf_tree = false;
+
 protected:
   /// Strict order of two events, as their positions in the total order a
   /// model describes: clock(e1) < clock(e2), or, under --round-clock, e1

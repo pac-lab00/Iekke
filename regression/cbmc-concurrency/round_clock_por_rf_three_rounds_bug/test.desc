@@ -1,0 +1,14 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --clock-por-rf --verbosity 8
+^clock POR .rf classes.: [1-9][0-9]* events constrained
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring
+--
+The bug needs three rounds. The canonicality rules (RC, WC-AS, WC-PS) keep a
+delayed event only when moving it back would change the read-from matching or
+the observable write order; a rule that never keeps a delay reports
+SUCCESSFUL here (checked with a temporary build).

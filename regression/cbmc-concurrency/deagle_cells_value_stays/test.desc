@@ -1,0 +1,11 @@
+CORE
+main.c
+--cbmc-memory-model --deagle-segment --hybrid-array-rf --unwind 3 --verbosity 8
+^Virtual cells: a, [1-9][0-9]* element reads
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+--
+SAFE: once 5 is seen, it stays 5 (no later write)

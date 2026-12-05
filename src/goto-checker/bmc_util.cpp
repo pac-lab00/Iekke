@@ -9,6 +9,7 @@ Author: Daniel Kroening, Peter Schrammel
 /// \file
 /// Bounded Model Checking Utilities
 
+#include <regex>
 #include <algorithm>
 #include <string>
 #include "bmc_util.h"
@@ -225,6 +226,164 @@ void mark_por_variables(
   propt &prop,
   message_handlert &message_handler)
 {
+  // LAZYPO_PROBE_CLASSES: label clock bits and read-from choices for the
+  // solver's statistics (measurement only, branching unchanged)
+  if(getenv("LAZYPO_PROBE_CLASSES") != nullptr)
+  {
+    if(auto *bb = dynamic_cast<boolbvt *>(&decision_procedure))
+    {
+      std::size_t clock_bits = 0, rf_choices = 0;
+      for(const auto &m : bb->get_map().get_mapping())
+      {
+        const std::string n = id2string(m.first);
+        // shared-memory values (class 3): global or heap SSA symbols, not
+        // locals (name::...), not internal or encoding symbols
+        // local values (class 4): SSA symbols of a function's locals
+        if(
+          n.find('#') != std::string::npos && n.find("::") != std::string::npos &&
+          n.find('$') == std::string::npos && n.rfind("goto_symex", 0) != 0 &&
+          n.rfind("__CPROVER", 0) != 0)
+        {
+          if(getenv("LAZYPO_PROBE_LIST") != nullptr)
+            std::cerr << "probe-label local " << n << "\n";
+          for(const auto &l : m.second.literal_map)
+            if(!l.is_constant())
+              prop.set_probe_class(l, 4);
+          continue;
+        }
+        if(
+          n.find('#') != std::string::npos && n.find("::") == std::string::npos &&
+          n.find('$') == std::string::npos && n.find('!') == std::string::npos &&
+          n.find('\'') == std::string::npos && n.rfind("__CPROVER", 0) != 0 &&
+          n.rfind("goto_symex", 0) != 0 && n.rfind("cs_T", 0) != 0)
+        {
+          // LAZYPO_PROBE_LIST: print what gets each label (mechanism check)
+          if(getenv("LAZYPO_PROBE_LIST") != nullptr)
+            std::cerr << "probe-label shared " << n << "\n";
+          for(const auto &l : m.second.literal_map)
+            if(!l.is_constant())
+              prop.set_probe_class(l, 3);
+          continue;
+        }
+        // the schedule: clocks of the hybrid, context-switch counters of the
+        // round-robin encoding
+        if(
+          n.find("$wclk$") == std::string::npos &&
+          n.find("$rclk$") == std::string::npos &&
+          n.find("$spwnclk$") == std::string::npos && n.rfind("cs_T", 0) != 0)
+          continue;
+        if(getenv("LAZYPO_PROBE_LIST") != nullptr)
+          std::cerr << "probe-label schedule " << n << "\n";
+        for(const auto &l : m.second.literal_map)
+          if(!l.is_constant())
+          {
+            prop.set_probe_class(l, 1);
+            // LAZYPO_CLOCK_LAST: clock bits in the solver's fallback tier,
+            // decided only when nothing else is left (measurement)
+            if(getenv("LAZYPO_CLOCK_LAST") != nullptr)
+              prop.set_por_variable(l);
+            ++clock_bits;
+          }
+      }
+      for(const auto &sym : bb->get_symbols())
+      {
+        if(sym.second.is_constant())
+          continue;
+        const std::string n = id2string(sym.first);
+        if(n.rfind("memory_model::choice_rf", 0) == 0)
+        {
+          prop.set_probe_class(sym.second, 2);
+          ++rf_choices;
+        }
+        else if(n.rfind("csge_T", 0) == 0)
+        {
+          prop.set_probe_class(sym.second, 1);
+          ++clock_bits;
+        }
+      }
+      messaget(message_handler).statistics()
+        << "probe classes: " << clock_bits << " clock bits, " << rf_choices
+        << " read-from choices" << messaget::eom;
+      // LAZYPO_SPLIT_PAIR: the initial state -- version 1 of a global and its
+      // write clock -- is common to all components (owner -5)
+      if(getenv("LAZYPO_SPLIT_PAIR") != nullptr &&
+         getenv("LAZYPO_SPLIT_PAIR_WITH_INIT") == nullptr)
+      {
+        for(const auto &m : bb->get_map().get_mapping())
+        {
+          const std::string n = id2string(m.first);
+          const auto h = n.find('#');
+          // LAZYPO_COMMON_SETUP: also the library's internal initial state and
+          // the thread-creation clocks (setup, ordered before the threads run)
+          static const bool setup = getenv("LAZYPO_COMMON_SETUP") != nullptr;
+          if(setup && n.find("spwnclk") != std::string::npos)
+          {
+            for(const auto &l : m.second.literal_map)
+              prop.set_owner(l, -5);
+            continue;
+          }
+          if(h == std::string::npos || n.find("::") != std::string::npos ||
+             (!setup && n.rfind("__CPROVER", 0) == 0) || n.rfind("goto_symex", 0) == 0)
+            continue;
+          const std::string rest = n.substr(h + 1);
+          if(rest == "1" || rest.rfind("1$wclk$", 0) == 0)
+            for(const auto &l : m.second.literal_map)
+              prop.set_owner(l, -5);
+        }
+      }
+      // LAZYPO_RR_SLOTS: round-robin variables (names ..._T<t>_L<l>[_N<n>]_R<r>...)
+      // belong to the slot (round r, thread t)
+      if(getenv("LAZYPO_RR_SLOTS") != nullptr)
+      {
+        static const std::regex slot("_T([0-9]+)_L[0-9]+(_N[0-9]+)?_R([0-9]+)");
+        std::size_t labelled = 0;
+        for(const auto &m : bb->get_map().get_mapping())
+        {
+          const std::string n = id2string(m.first);
+          std::smatch g;
+          static const bool list = std::string(getenv("LAZYPO_RR_SLOTS")) == "list";
+          if(!std::regex_search(n, g, slot))
+          {
+            if(list) std::cerr << "rr-unlabelled " << n << "\n";
+            continue;
+          }
+          if(list) std::cerr << "rr-slot " << n << "\n";
+          const int t = std::stoi(g[1]), r = std::stoi(g[3]);
+          if(t >= 100)
+            continue;
+          for(const auto &l : m.second.literal_map)
+            prop.set_owner(l, 10000 + 100 * r + t);
+          ++labelled;
+        }
+        // boolean symbols (the Ex_ execution flags) live in a separate map
+        std::size_t flags = 0;
+        for(const auto &sym : bb->get_symbols())
+        {
+          const std::string n = id2string(sym.first);
+          std::smatch g;
+          if(!std::regex_search(n, g, slot))
+            continue;
+          const int t = std::stoi(g[1]), r = std::stoi(g[3]);
+          if(t < 100)
+          {
+            prop.set_owner(sym.second, 10000 + 100 * r + t);
+            ++flags;
+          }
+        }
+        messaget(message_handler).statistics()
+          << "round-robin slots: " << flags << " flags, " << labelled << " symbols labelled" << messaget::eom;
+      }
+      if(getenv("LAZYPO_THREAD_SPLIT") != nullptr && getenv("LAZYPO_PROBE_LIST") != nullptr)
+      {
+        for(const auto &m : bb->get_map().get_mapping())
+          if(!m.second.literal_map.empty())
+            std::cerr << "owner " << m.first << " "
+                      << prop.get_owner(m.second.literal_map.front()) << "\n";
+        for(const auto &sym : bb->get_symbols())
+          std::cerr << "owner " << sym.first << " " << prop.get_owner(sym.second) << "\n";
+      }
+    }
+  }
   const auto &por_symbols = por_auxiliary_symbols();
   if(por_symbols.empty())
     return;
@@ -743,6 +902,11 @@ void postprocess_equation(
       memory_model->clock_por = options.get_bool_option("clock-por");
       memory_model->cs_reduction =
         options.get_unsigned_int_option("cs-reduction");
+      memory_model->clock_por_rf = options.get_bool_option("clock-por-rf");
+      memory_model->hybrid_array_rf = options.get_bool_option("hybrid-array-rf");
+      memory_model->hybrid_round_values =
+        options.get_bool_option("hybrid-round-values");
+      memory_model->hybrid_rf_tree = options.get_bool_option("hybrid-rf-tree");
 
       // __SZH_ADD_BEGIN__
       if(options.get_bool_option("deagle-closure"))

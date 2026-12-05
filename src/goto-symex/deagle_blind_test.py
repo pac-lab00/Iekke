@@ -116,8 +116,16 @@ if "--unwinding-assertions" in sys.argv:              # a proof run
     if "--infer-rounds" in sys.argv and mode != "proof_cap":
         print("Infer rounds: static round bound 5")
     cut = "[main.unwind.0] line 5 unwinding assertion loop 0: FAILURE"
-    if mode in ("proof_race_cap", "proof_race_late") and "--cbmc-memory-model" in sys.argv:
-        print(cut + "\nVERIFICATION FAILED")   # only the round-robin proof applies
+    # the race proof runs with the bound the wrapper computed: round-robin
+    # (--rounds N) or, in the combined strategy, the round clock
+    # (--round-clock N); the plain memory-model proof (no bound, or
+    # --round-clock auto) does not apply here
+    race_proof = ("--rounds" in sys.argv and "--infer-rounds" not in sys.argv) or \
+        ("--round-clock" in sys.argv and
+         sys.argv[sys.argv.index("--round-clock") + 1] != "auto")
+    if mode in ("proof_race_cap", "proof_race_late") and "--cbmc-memory-model" in sys.argv \
+            and not race_proof:
+        print(cut + "\nVERIFICATION FAILED")
     elif mode in ("proof_ok", "proof_race_cap", "proof_race_late"):
         print("VERIFICATION SUCCESSFUL")
     elif mode == "proof_deep":                         # loops need unwind 8

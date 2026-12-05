@@ -1,0 +1,101 @@
+Iëkke version 2.0 (based on Deagle 4.1.0) 64-bit x86_64 linux
+which contains:
+CBMC version 5.67.0 (432435c0-dirty) 64-bit x86_64 linux
+Parsing main.c
+Converting
+Type-checking main
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+file <builtin-library-__spawned_thread> line 26 function __spawned_thread: replacing function pointer by 1 possible targets
+Generic Property Instrumentation
+Running with 8 object bits, 24 offset bits (default)
+Starting Bounded Model Checking
+**** WARNING: no body for function __CPROVER_run_thread_key_dtors
+points-to sets of shared pointers converged after 1 seeded symex pass(es)
+Unwinding successfully
+BDD prune: removed 0 shared accesses with a contradictory guard in 8.545e-05s
+Start removing dummy accesses: 241 steps before removal
+main::1::h1!0@1#3 is dummy and removed
+main::1::h2!0@1#3 is dummy and removed
+J#4 is dummy and removed
+J#7 is dummy and removed
+237 steps after removal
+Handling datarace with no aid
+The number of races before filter: 17
+The number of races after filter: 17
+The number of race categories before filter: 5
+The number of race categories after filter: 5
+	3(1) - 4(1) J
+	5(1) - 4(1) J
+	3(1) - 4(1) a
+	4(1) - 4(1) a
+	7(1) - 4(1) a
+Races between line 3 - line 4:
+	J#1 J#5 with condition true
+	J#1 J#6 with condition true
+	J#1 J#8 with condition true
+	J#1 J#9 with condition true
+Races between line 5 - line 4:
+	J#2 J#5 with condition true
+	J#2 J#6 with condition true
+	J#2 J#8 with condition true
+	J#2 J#9 with condition true
+Races between line 3 - line 4:
+	a#1 a#3 with condition true
+	a#1 a#6 with condition true
+	a#1 a#7 with condition true
+	a#1 a#10 with condition true
+Races between line 4 - line 4:
+	a#3 a#10 with condition J#6 = J#8
+	a#6 a#7 with condition J#5 = J#9
+	a#6 a#10 with condition J#5 = J#8
+Races between line 7 - line 4:
+	a#2 a#6 with condition ((¬goto_symex::\guard#1 ∧ ((¬goto_symex::\guard#2 ∧ __CPROVER_threads_exited#2[cast(pthread_join::thread!0@1#1, signedbv[32])]) ∨ goto_symex::\guard#2)) ∨ goto_symex::\guard#1) ∧ ((¬goto_symex::\guard#3 ∧ ((¬goto_symex::\guard#4 ∧ __CPROVER_threads_exited#3[cast(pthread_join::thread!0@2#1, signedbv[32])]) ∨ goto_symex::\guard#4)) ∨ goto_symex::\guard#3) ∧ J#3 = J#5
+	a#2 a#10 with condition ((¬goto_symex::\guard#1 ∧ ((¬goto_symex::\guard#2 ∧ __CPROVER_threads_exited#2[cast(pthread_join::thread!0@1#1, signedbv[32])]) ∨ goto_symex::\guard#2)) ∨ goto_symex::\guard#1) ∧ ((¬goto_symex::\guard#3 ∧ ((¬goto_symex::\guard#4 ∧ __CPROVER_threads_exited#3[cast(pthread_join::thread!0@2#1, signedbv[32])]) ∨ goto_symex::\guard#4)) ∨ goto_symex::\guard#3) ∧ J#3 = J#8
+Runtime Symex: 0.0186103s
+no --rounds given for a concurrent program: falling back to the memory-model encoding, which is known to report violations on race-free programs in this build. Pass --rounds N (e.g. 3) for the round-robin encoding this tool is validated with.
+Round clock: 4 rounds (given)
+Adding SC constraints
+Shared __CPROVER_threads_exited: 4R/3W
+Shared __CPROVER_next_thread_id: 3R/3W
+Shared __CPROVER_thread_return_values: 2R/3W
+Shared a: 5R/3W
+Shared J: 5R/2W
+Shared main::1::h1!0@1: 1R/2W
+Shared main::1::h2!0@1: 1R/2W
+size of program expression: 851 steps
+no slicing due to threads
+Generated 0 VCC(s), 0 remaining after simplification
+Runtime Postprocess Equation: 0.00487725s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.00353506s
+Running propositional reduction
+Post-processing
+Runtime Post-process: 0.00982816s
+Solving with MiniSAT 2.2.1 with simplifier
+13689 variables, 41904 clauses
+Solver finishes with 253 conflicts, 21463 decisions, and 239974 propagations.
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 0.0211899s
+Runtime decision procedure: 0.0248927s
+Running propositional reduction
+Solving with MiniSAT 2.2.1 with simplifier
+13689 variables, 41905 clauses
+Solver finishes with 433 conflicts, 21812 decisions, and 326137 propagations.
+SAT checker: instance is UNSATISFIABLE
+Runtime Solver: 0.00270358s
+Runtime decision procedure: 0.00271271s
+
+** Results:
+[nodatarace.assertion.0] No data races on variable J between line 3 and line 4: SUCCESS
+[nodatarace.assertion.1] No data races on variable J between line 5 and line 4: SUCCESS
+[nodatarace.assertion.2] No data races on variable a between line 3 and line 4: SUCCESS
+[nodatarace.assertion.3] No data races on variable a between line 4 and line 4: FAILURE
+[nodatarace.assertion.4] No data races on variable a between line 7 and line 4: SUCCESS
+
+** 1 of 5 failed (2 iterations)
+VERIFICATION FAILED
+EXIT=10
+SIGNAL=0

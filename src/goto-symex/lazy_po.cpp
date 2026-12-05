@@ -224,6 +224,9 @@ void lazy_pot::operator()(
   create_read_constraints(equation);
   phase("base-reads");
 
+  create_read_from_constraints(equation, log);
+  phase("read-from");
+
   create_private_constraints(equation);
   phase("private-reads");
 

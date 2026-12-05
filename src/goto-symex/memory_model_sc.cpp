@@ -12,7 +12,9 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 #include "memory_model_sc.h"
 
 #include <util/arith_tools.h>
+#include <util/bitvector_types.h>
 #include <util/std_expr.h>
+#include <cstdlib>
 #include <iostream>
 #include <map>
 
@@ -22,11 +24,51 @@ operator()(symex_target_equationt &equation, message_handlert &message_handler)
   messaget log{message_handler};
   log.statistics() << "Adding SC constraints" << messaget::eom;
 
+  // Not with --datarace: the Deagle solvers' race propagation reads the
+  // virtual events as accesses of their own and reported races on race-free
+  // programs (parallel-parallel-sum-2.wvr: a race between the virtual cells
+  // of a read and a store); Deagle's array races are not reliable anyway
+  // (they miss write-write races). Data races keep the plain encoding.
+  if(hybrid_array_rf && use_deagle && !enable_datarace)
+    virtual_cells(equation, message_handler);
+
   build_event_lists(equation, message_handler);
   build_clock_type();
 
+  // --round-clock R: a clock is a round, 0..R-1. The clock type has
+  // address_bits(R) bits, so without this a clock could reach the next power
+  // of two (R = 19: rounds up to 31), more rounds than asked for, and every
+  // per-round encoding (race slots, round values) paid for them.
+  // LAZYPO_ROUND_CLOCK_UNBOUNDED keeps the old range, for comparison.
+  // Applied under --datarace only: there it shrinks the race slots (1228
+  // no-data-race tasks: faster on 126, slower on 9, no answer changed); on
+  // the 158 long proofs it cost about 5% (more constraints, no fewer
+  // clauses) and a proof keeps every schedule either way. Also under
+  // --clock-por-rf: rounds beyond R are a further copy of every schedule,
+  // which the canonicality rules do not remove (one per class needs R).
+  if(
+    round_clock > 0 && (enable_datarace || clock_por_rf) &&
+    round_clock < (std::size_t{1} << to_unsignedbv_type(clock_type).get_width()) &&
+    getenv("LAZYPO_ROUND_CLOCK_UNBOUNDED") == nullptr)
+  {
+    const constant_exprt r = from_integer(round_clock, clock_type);
+    for(const auto &n : numbering)
+      if(n.first->is_shared_read() || n.first->is_shared_write())
+        add_constraint(
+          equation,
+          binary_relation_exprt(clock(n.first, AX_PROPAGATION), ID_lt, r),
+          "round-clock-range", n.first->source);
+  }
+
   if(enable_datarace)
     data_race(equation);
+
+  if(hybrid_array_rf && round_clock > 0 && !use_deagle)
+    element_read_from(equation, message_handler);
+  if(hybrid_round_values && round_clock > 0 && !use_deagle)
+    round_values(equation, message_handler);
+  if(hybrid_rf_tree && round_clock > 0 && !use_deagle)
+    rf_tree(equation, message_handler);
 
   read_from(equation);
 
@@ -40,6 +82,8 @@ operator()(symex_target_equationt &equation, message_handlert &message_handler)
   check_after_rounds(equation);
 
   clock_partial_order_reduction(equation, message_handler);
+
+  clock_canonical_rf(equation, message_handler);
 
   // std::cout << "see the equation!\n";
   // equation.output(std::cout);
@@ -129,6 +173,251 @@ void memory_model_sct::clock_partial_order_reduction(
   messaget log{message_handler};
   log.statistics() << "clock POR: " << constrained << " events constrained"
                    << messaget::eom;
+}
+
+void memory_model_sct::clock_canonical_rf(
+  symex_target_equationt &equation,
+  message_handlert &message_handler)
+{
+  // --clock-por-rf: the canonicality rules of the paper (RC, WC-AS, WC-PS,
+  // observable-coherence classes (M, oco)) on round clocks, with singleton
+  // blocks. Let e be an event of thread t in round r, p the event before it
+  // in its thread, in an earlier round: e is delayed past its thread's turn
+  // in round r-1. rho = everything up to that turn, the gap = everything
+  // after it and before e: threads above t in round r-1, below t in round r.
+  // The delay is kept only if moving e to its turn in r-1 would change
+  // (M, oco):
+  //   RC   e is a read: its source write is in the gap;
+  //   AS   e is a write to x: a read of x in the gap reads from a write in
+  //        rho (e would come between them);
+  //   PS   e is a write to x: a write u to x is in the gap and u or e is
+  //        observed by a read outside its atomic section.
+  // Same limits as --clock-por: p and e with the same guard, neither in an
+  // atomic section, e not a spawn, off under --datarace (read-from classes
+  // do not preserve races, see block_can_race).
+  if(!clock_por_rf || round_clock == 0 || enable_datarace)
+    return;
+
+  per_thread_mapt per_thread_map;
+  build_per_thread_map(equation, per_thread_map);
+  const exprt one = from_integer(1, clock_type);
+
+  // observed(w): some read outside w's atomic section reads from w
+  std::map<event_it, exprt> observed;
+  const auto obs = [&](event_it w) -> exprt {
+    auto it = observed.find(w);
+    if(it != observed.end())
+      return it->second;
+    exprt::operandst ops;
+    const auto rec = address_map.find(address(w));
+    if(rec != address_map.end())
+      for(const event_it &rd : rec->second.reads)
+      {
+        if(w->atomic_section_id != 0 && rd->atomic_section_id == w->atomic_section_id)
+          continue;
+        const auto c = choice_symbols.find({rd, w});
+        if(c != choice_symbols.end())
+          ops.push_back(c->second);
+      }
+    exprt o = disjunction(ops);
+    if(ops.size() > 1)
+    {
+      const symbol_exprt s = nondet_bool_symbol("observed");
+      add_constraint(equation, equal_exprt(s, o), "clock-por-rf", w->source);
+      o = s;
+    }
+    return observed.emplace(w, o).first->second;
+  };
+
+  // the creation of each thread, when it has exactly one
+  std::map<unsigned, event_it> spawn_of;
+  std::map<unsigned, std::size_t> spawns;
+  for(event_it s = equation.SSA_steps.begin(); s != equation.SSA_steps.end(); ++s)
+    if(s->is_spawn())
+    {
+      spawn_of[s->spawned_thread_nr] = s;
+      ++spawns[s->spawned_thread_nr];
+    }
+
+  // A thread's first event has no predecessor in its thread. Main's is in
+  // round 0: no other thread exists before it, so nothing it could observe
+  // or shadow is lost by running it at the start. A spawned thread's first
+  // event is delayed past its turn in round r-1, like any event, when its
+  // creation -- by a thread of lower number, so before that turn -- is in an
+  // earlier round. LAZYPO_NO_FIRST_EVENT turns both off, for comparison.
+  static const bool first_event_rule =
+    getenv("LAZYPO_NO_FIRST_EVENT") == nullptr;
+  std::size_t constrained = 0, capped = 0, first_events = 0;
+  for(const auto &thread : per_thread_map)
+  {
+    const unsigned t = thread.first;
+    // The thread's events in blocks (the paper's atomic blocks): the events
+    // of one atomic section, which share a clock and move together, or one
+    // event. pthread_create and pthread_join are atomic sections, so without
+    // blocks every thread creation and join -- and the first event of every
+    // created thread -- was left free.
+    std::vector<std::vector<event_it>> blocks;
+    for(const event_it &e : thread.second)
+    {
+      if(e->is_memory_barrier())
+        continue;
+      if(
+        !blocks.empty() && e->atomic_section_id != 0 &&
+        blocks.back().front()->atomic_section_id == e->atomic_section_id)
+      {
+        blocks.back().push_back(e);
+      }
+      else
+        blocks.push_back({e});
+    }
+    if(blocks.empty())
+      continue;
+
+    if(first_event_rule && t == 0)
+    {
+      const event_it e = blocks.front().front();
+      add_constraint(
+        equation,
+        implies_exprt(
+          e->guard,
+          equal_exprt(clock(e, AX_PROPAGATION), from_integer(0, clock_type))),
+        "clock-por-rf",
+        e->source);
+      ++first_events;
+    }
+
+    event_it previous = equation.SSA_steps.end();
+    if(first_event_rule && t != 0)
+    {
+      const auto s = spawn_of.find(t);
+      if(
+        s != spawn_of.end() && spawns[t] == 1 &&
+        s->second->source.thread_nr < t)
+      {
+        previous = s->second;
+      }
+    }
+
+    for(const auto &block : blocks)
+    {
+      const event_it e = block.front();
+      const event_it p = previous;
+      previous = block.back();
+      if(p == equation.SSA_steps.end())
+        continue;
+      const bool after_spawn = p->is_spawn() && p->spawned_thread_nr == t;
+      // p and e on different paths: the rule applies when both happen, and
+      // then p is e's predecessor in the execution, since no block lies
+      // between them in the thread (LAZYPO_SAME_GUARD_ONLY: the old skip)
+      static const bool same_guard_only =
+        getenv("LAZYPO_SAME_GUARD_ONLY") != nullptr;
+      if(same_guard_only && p->guard != e->guard && !after_spawn)
+        continue;
+      const std::size_t section = e->atomic_section_id;
+      // f moves with the block: witnesses must lie outside it
+      const auto inside = [&](event_it f) {
+        return section != 0 && f->atomic_section_id == section &&
+               f->source.thread_nr == t;
+      };
+      const exprt ce = clock(e, AX_PROPAGATION);
+      const exprt ce_1 = minus_exprt(ce, one);
+      // f (another thread) lies in the gap / in rho, given clock(e) >= 1
+      const auto in_gap = [&](event_it f) -> exprt {
+        const exprt cf = clock(f, AX_PROPAGATION);
+        return f->source.thread_nr > t ? exprt(equal_exprt(cf, ce_1))
+                                       : exprt(equal_exprt(cf, ce));
+      };
+      const auto in_rho = [&](event_it f) -> exprt {
+        if(f->source.thread_nr == t)
+          return numbering.at(f) < numbering.at(e) ? exprt(true_exprt{})
+                                                    : exprt(false_exprt{});
+        const exprt cf = clock(f, AX_PROPAGATION);
+        exprt before_turn = binary_relation_exprt(cf, ID_lt, ce_1);
+        if(f->source.thread_nr < t)
+          return or_exprt(before_turn, equal_exprt(cf, ce_1));
+        return before_turn;
+      };
+
+      exprt::operandst why;
+      bool too_large = false;
+      for(const event_it &a : block)
+      {
+        if(!a->is_shared_read() && !a->is_shared_write())
+          continue;
+        const auto rec = address_map.find(address(a));
+        if(rec == address_map.end())
+          continue;
+        if(a->is_shared_read())
+        {
+          for(const event_it &w : rec->second.writes) // RC
+          {
+            if(w->source.thread_nr == t || inside(w))
+              continue;
+            const auto c = choice_symbols.find({a, w});
+            if(c != choice_symbols.end())
+              why.push_back(and_exprt(a->guard, c->second, in_gap(w)));
+          }
+          continue;
+        }
+        const auto &reads = rec->second.reads;
+        const auto &writes = rec->second.writes;
+        if(reads.size() * writes.size() > 4096)
+        {
+          too_large = true; // too large to encode: no constraint, no pruning
+          break;
+        }
+        for(const event_it &rd : reads) // AS
+        {
+          if(rd->source.thread_nr == t || inside(rd))
+            continue;
+          exprt::operandst from_rho;
+          for(const event_it &w2 : writes)
+          {
+            if(w2 == a)
+              continue;
+            const auto c = choice_symbols.find({rd, w2});
+            if(c != choice_symbols.end())
+              from_rho.push_back(and_exprt(c->second, in_rho(w2)));
+          }
+          if(!from_rho.empty())
+            why.push_back(and_exprt(
+              a->guard, rd->guard, in_gap(rd), disjunction(from_rho)));
+        }
+        const exprt obs_a = obs(a);
+        for(const event_it &u : writes) // PS
+        {
+          if(u == a || u->source.thread_nr == t || inside(u))
+            continue;
+          why.push_back(and_exprt(
+            a->guard, u->guard, in_gap(u), or_exprt(obs(u), obs_a)));
+        }
+      }
+      if(too_large)
+      {
+        ++capped;
+        continue;
+      }
+
+      add_constraint(
+        equation,
+        implies_exprt(
+          and_exprt(
+            e->guard,
+            p->guard == e->guard ? exprt(true_exprt{}) : exprt(p->guard),
+            binary_relation_exprt(clock(p, AX_PROPAGATION), ID_lt, ce)),
+          disjunction(why)),
+        "clock-por-rf",
+        e->source);
+      ++constrained;
+      if(after_spawn)
+        ++first_events;
+    }
+  }
+  messaget log{message_handler};
+  log.statistics() << "clock POR (rf classes): " << constrained
+                   << " events constrained, " << capped
+                   << " left free (too many accesses), " << first_events
+                   << " first events" << messaget::eom;
 }
 
 void memory_model_sct::check_after_rounds(symex_target_equationt &equation)
@@ -341,6 +630,12 @@ void memory_model_sct::write_serialization_external(
   {
     const a_rect &a_rec=a_it->second;
 
+    // round_values and rf_tree order these writes by their round clocks
+    if(
+      round_value_addresses.count(a_it->first) != 0 ||
+      rf_tree_addresses.count(a_it->first) != 0)
+      continue;
+
     // This is quadratic in the number of writes
     // per address. Perhaps some better encoding
     // based on 'places'?
@@ -462,6 +757,7 @@ void memory_model_sct::from_read(symex_target_equationt &equation)
       a_it++)
   {
     const a_rect &a_rec=a_it->second;
+    std::size_t fr_count = 0;
 
     // This is quadratic in the number of writes per address.
     for(event_listt::const_iterator
@@ -532,11 +828,22 @@ void memory_model_sct::from_read(symex_target_equationt &equation)
                 fr);
           }
 
+          // LAZYPO_NO_FROM_READ (measurement only, unsound): count the
+          // constraints but do not add them, to measure their share
           if(cond.is_not_nil())
-            add_constraint(equation,
-              cond, "fr", r->source);
+          {
+            if(getenv("LAZYPO_NO_FROM_READ") == nullptr)
+              add_constraint(equation,
+                cond, "fr", r->source);
+            ++fr_count;
+          }
         }
       }
     }
+    // LAZYPO_FR_STATS: the number of from-read constraints per object
+    if(getenv("LAZYPO_FR_STATS") != nullptr)
+      std::cout << "From-read " << a_it->first << ": " << a_rec.reads.size()
+                << "R/" << a_rec.writes.size() << "W, " << fr_count
+                << " constraints\n";
   }
 }

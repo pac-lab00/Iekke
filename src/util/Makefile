@@ -1,4 +1,5 @@
 SRC = arith_tools.cpp \
+      clause_order.cpp \
       array_element_from_pointer.cpp \
       array_name.cpp \
       bitvector_expr.cpp \

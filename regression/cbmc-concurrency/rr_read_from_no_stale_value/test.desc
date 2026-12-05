@@ -1,0 +1,14 @@
+CORE
+main.c
+--rounds 3 --no-por --rr-read-from --glucose --verbosity 8
+^read-from mode: [1-9][0-9]* objects
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+--
+In read-from mode a read chooses the write it reads from. The thread starts
+after x = 5; x = 0, so it must read 0: the coherence constraint (no write
+between the chosen write and the read) forbids reading 5. Without it the
+assertion fails (checked with a temporary build).
