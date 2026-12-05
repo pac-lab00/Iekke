@@ -509,7 +509,8 @@ bool is_por_constraint(const SSA_stept &step)
          step.comment == "abw" || step.comment == "lw canonical" ||
          step.comment == "winr canonical" || step.comment == "nrp canonical" ||
          step.comment == "low canonical" || step.comment == "obs canonical" ||
-         step.comment == "por range" || step.comment == "por first-read";
+         step.comment == "por range" || step.comment == "por first-read" ||
+         step.comment == "clock-por";
 }
 bool drop_por_all()
 {
@@ -591,7 +592,8 @@ void symex_target_equationt::convert_canonical_constraints(
            || step.comment == "low canonical"
            || step.comment == "obs canonical"
            || step.comment == "por range"
-           || step.comment == "por first-read"))
+           || step.comment == "por first-read"
+           || step.comment == "clock-por"))
     {
       log.conditional_output(log.debug(), [&step](messaget::mstreamt &mstream) {
         step.output(mstream);
