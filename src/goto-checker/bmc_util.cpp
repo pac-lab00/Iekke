@@ -810,7 +810,7 @@ static std::size_t round_clock_from_options(
   // The bound is taken without --cs-reduction: it is not validated with
   // round clocks (see the memory model set-up in run_property_decider).
   optionst bound_options{options};
-  bound_options.set_option("cs-reduction", 0);
+  if(!std::getenv("IEKKE_RC_CS_BOUND")) bound_options.set_option("cs-reduction", 0);
   const std::size_t bound = std::max<std::size_t>(
     1,
     make_lazy_po(bound_options, ns, 1)
@@ -910,7 +910,7 @@ void postprocess_equation(
       // on race-free programs (regressions memory-model-round-clock-mutex-
       // racefree, race-cutoff-family-racefree), so round clocks run without it.
       memory_model->cs_reduction =
-        memory_model->round_clock == 0
+        (memory_model->round_clock == 0 || std::getenv("IEKKE_RC_CS_ADJ"))
           ? options.get_unsigned_int_option("cs-reduction")
           : 0;
       memory_model->clock_por_rf = options.get_bool_option("clock-por-rf");

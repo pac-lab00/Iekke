@@ -410,11 +410,20 @@ void memory_model_baset::add_adjacency(
                            : numbering.at(a) > numbering.at(b);
             });
           }
-          // the first event after e in `line` outside e's atomic section
-          std::size_t pos = 0;
-          while(pos < line.size() && line[pos] != e)
-            ++pos;
-          std::size_t k = pos + 1;
+          // the first event after e in `line` outside e's atomic section.
+          // Found by program position, not by identity: under --cs-reduction
+          // e itself may be left out of the line (an access that commutes,
+          // e.g. a lock-protected one); the search for e then ran off the
+          // end, no event of e's thread counted as between x and y, and a
+          // pair separated by an unlock and a lock looked adjacent (false
+          // race, regression round-clock-cs-reduction-mutex-racefree).
+          const auto ne = numbering.at(e);
+          std::size_t k = 0;
+          while(
+            k < line.size() &&
+            (after ? numbering.at(line[k]) <= ne
+                   : numbering.at(line[k]) >= ne))
+            ++k;
           while(
             k < line.size() && e->atomic_section_id != 0 &&
             line[k]->atomic_section_id == e->atomic_section_id)
@@ -567,6 +576,7 @@ void memory_model_baset::data_race(symex_target_equationt &equation)
           ++all;
           if(!commuting.commutes(*e))
             shared_events.push_back(e);
+
         }
     }
     // Moving a commuting event is bounded by thread creation: one made

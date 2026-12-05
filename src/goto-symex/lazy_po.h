@@ -43,6 +43,7 @@ public:
   /// collection operator() does, which rewrites the equation's active-thread
   /// statements and annotates its steps: pass a copy. `at_cap` tells whether
   /// the cap, rather than the bound itself, was the answer.
+  void report_bound_sources(const struct round_boundt &used) const;
   std::size_t static_round_bound(
     symex_target_equationt &equation,
     std::size_t max_rounds,

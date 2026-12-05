@@ -5,6 +5,8 @@
 #include "lazy_po.h"
 
 #include <cstdlib>
+#include <algorithm>
+#include <iostream>
 
 #include <util/bitvector_expr.h>
 #include <util/bitvector_types.h>
@@ -55,7 +57,60 @@ std::size_t lazy_pot::static_round_bound(
   collect_reads_and_writes(equation.SSA_steps);
   const round_boundt bound = bound_from_events(max_rounds);
   at_cap = bound.at_max_rounds;
+  if(std::getenv("IEKKE_BOUND_DEBUG"))
+    report_bound_sources(bound);
   return bound.path;
+}
+
+// Research instrument (IEKKE_BOUND_DEBUG): what the bound is made of. Prints
+// the bound used (path), the cruder count, whether the path search was exact,
+// the bound over the property cone only, and the best bound over every
+// renumbering of the threads (up to 8 threads), uncapped.
+void lazy_pot::report_bound_sources(const round_boundt &used) const
+{
+  const auto events = round_bound_events();
+  const round_boundt full = compute_round_bound(events, spawn_points, 0);
+  const property_conet cone = property_cone_events();
+  const round_boundt in_cone =
+    compute_round_bound(cone.events, spawn_points, 0);
+  std::vector<unsigned> ids;
+  for(const auto &e : events)
+    if(std::find(ids.begin(), ids.end(), e.thread) == ids.end())
+      ids.push_back(e.thread);
+  std::sort(ids.begin(), ids.end());
+  std::size_t best = full.path, perms = 0;
+  bool all_exact = full.path_exact;
+  if(ids.size() <= 8)
+  {
+    std::vector<unsigned> perm = ids;
+    do
+    {
+      std::map<unsigned, unsigned> to;
+      for(std::size_t k = 0; k < ids.size(); ++k)
+        to[ids[k]] = perm[k];
+      const auto m = [&to](unsigned t) {
+        const auto it = to.find(t);
+        return it == to.end() ? t : it->second;
+      };
+      std::vector<round_bound_eventt> pe = events;
+      for(auto &e : pe)
+        e.thread = m(e.thread);
+      spawn_pointst ps;
+      for(const auto &sp : spawn_points)
+        ps[m(sp.first)] = {m(sp.second.first), sp.second.second};
+      const round_boundt r = compute_round_bound(pe, ps, 0);
+      all_exact = all_exact && r.path_exact;
+      best = std::min(best, r.path);
+      ++perms;
+    } while(std::next_permutation(perm.begin(), perm.end()));
+  }
+  std::cerr << "BOUND_DEBUG used=" << used.path << " path=" << full.path
+            << " count=" << full.count << " exact=" << full.path_exact
+            << " threads=" << ids.size() << " cone_path=" << in_cone.path
+            << " cone_exact=" << in_cone.path_exact
+            << " cone_blocks=" << cone.blocks << "/" << cone.total_blocks
+            << " best_perm=" << best << " perms=" << perms
+            << " perms_all_exact=" << all_exact << "\n";
 }
 
 // Empty_r <=> no thread makes progress in round r. "cs order monotonicity
