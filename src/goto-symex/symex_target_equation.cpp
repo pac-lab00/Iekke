@@ -520,7 +520,7 @@ bool is_por_constraint(const SSA_stept &step)
          step.comment == "winr canonical" || step.comment == "nrp canonical" ||
          step.comment == "low canonical" || step.comment == "obs canonical" ||
          step.comment == "por range" || step.comment == "por first-read" ||
-         step.comment == "clock-por";
+         step.comment == "clock-por" || step.comment == "clock-por-rf";
 }
 bool drop_por_all()
 {
@@ -595,17 +595,7 @@ void symex_target_equationt::convert_canonical_constraints(
   {
     set_clause_key(step);
     if(step.is_constraint() && !step.ignore && !step.converted
-       && (step.comment == "atomic_block_canonical"
-           || step.comment == "abr"
-           || step.comment == "abw"
-           || step.comment == "lw canonical"
-           || step.comment == "winr canonical"
-           || step.comment == "nrp canonical"
-           || step.comment == "low canonical"
-           || step.comment == "obs canonical"
-           || step.comment == "por range"
-           || step.comment == "por first-read"
-           || step.comment == "clock-por"))
+       && is_por_constraint(step))
     {
       log.conditional_output(log.debug(), [&step](messaget::mstreamt &mstream) {
         step.output(mstream);

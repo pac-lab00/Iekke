@@ -3,7 +3,7 @@ main.c
 --cbmc-memory-model --round-clock 3 --clock-por-rf --verbosity 9
 ^EXIT=10$
 ^SIGNAL=0$
-clock POR .rf classes.: 37 events constrained, 0 left free .too many accesses., 3 first events$
+clock POR .rf classes.: 37 events constrained, 0 left free .too many accesses., 3 first events, 0 left free .can race.$
 ^VERIFICATION FAILED$
 --
 ^warning: ignoring

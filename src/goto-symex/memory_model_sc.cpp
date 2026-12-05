@@ -11,6 +11,8 @@ Author: Michael Tautschnig, michael.tautschnig@cs.ox.ac.uk
 
 #include "memory_model_sc.h"
 
+#include <set>
+
 #include <util/arith_tools.h>
 #include <util/bitvector_types.h>
 #include <util/std_expr.h>
@@ -192,11 +194,32 @@ void memory_model_sct::clock_canonical_rf(
   //        rho (e would come between them);
   //   PS   e is a write to x: a write u to x is in the gap and u or e is
   //        observed by a read outside its atomic section.
-  // Same limits as --clock-por: p and e with the same guard, neither in an
-  // atomic section, e not a spawn, off under --datarace (read-from classes
-  // do not preserve races, see block_can_race).
-  if(!clock_por_rf || round_clock == 0 || enable_datarace)
+  // Under --datarace a block with a write that another thread also writes
+  // is left free: read-from classes do not see two writes that no read
+  // observes, so two schedules in one class can differ in a write/write race
+  // (block_can_race in lazy_po_canonical.cpp, same exemption).
+  if(!clock_por_rf || round_clock == 0)
     return;
+  // object -> threads that write it (for the race exemption)
+  std::map<irep_idt, std::set<unsigned>> writers;
+  if(enable_datarace)
+    for(const auto &a : address_map)
+      for(const event_it &w : a.second.writes)
+        writers[a.first].insert(w->source.thread_nr);
+  const auto block_can_race = [&](const std::vector<event_it> &block) {
+    for(const event_it &a : block)
+    {
+      if(!a->is_shared_write())
+        continue;
+      const auto it = writers.find(address(a));
+      if(it == writers.end())
+        continue;
+      for(const unsigned u : it->second)
+        if(u != a->source.thread_nr)
+          return true;
+    }
+    return false;
+  };
 
   per_thread_mapt per_thread_map;
   build_per_thread_map(equation, per_thread_map);
@@ -247,7 +270,7 @@ void memory_model_sct::clock_canonical_rf(
   // earlier round. LAZYPO_NO_FIRST_EVENT turns both off, for comparison.
   static const bool first_event_rule =
     getenv("LAZYPO_NO_FIRST_EVENT") == nullptr;
-  std::size_t constrained = 0, capped = 0, first_events = 0;
+  std::size_t constrained = 0, capped = 0, first_events = 0, race_free = 0;
   for(const auto &thread : per_thread_map)
   {
     const unsigned t = thread.first;
@@ -305,6 +328,11 @@ void memory_model_sct::clock_canonical_rf(
       previous = block.back();
       if(p == equation.SSA_steps.end())
         continue;
+      if(enable_datarace && block_can_race(block))
+      {
+        ++race_free;
+        continue;
+      }
       const bool after_spawn = p->is_spawn() && p->spawned_thread_nr == t;
       // p and e on different paths: the rule applies when both happen, and
       // then p is e's predecessor in the execution, since no block lies
@@ -417,7 +445,8 @@ void memory_model_sct::clock_canonical_rf(
   log.statistics() << "clock POR (rf classes): " << constrained
                    << " events constrained, " << capped
                    << " left free (too many accesses), " << first_events
-                   << " first events" << messaget::eom;
+                   << " first events, " << race_free
+                   << " left free (can race)" << messaget::eom;
 }
 
 void memory_model_sct::check_after_rounds(symex_target_equationt &equation)
