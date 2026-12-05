@@ -48,11 +48,16 @@ void satcheck_kissatt::lcnf(const bvt &bv)
       INVARIANT(lit.var_no() < no_variables(), "reject out of bound variables");
   }
 
+  restart_if_solved();
   for(const auto &lit : bv)
     if(!lit.is_false())
+    {
       kissat_add(solver, lit.dimacs());
+      clause_log.push_back(lit.dimacs());
+    }
 
   kissat_add(solver, 0); // chiude la clausola
+  clause_log.push_back(0);
 
   if(solver_hardness)
   {
@@ -70,15 +75,29 @@ void satcheck_kissatt::lcnf(const bvt &bv)
   clause_counter++;
 }
 
+// After a solve Kissat accepts no clause: clauses added between two solves
+// (CBMC adds them, e.g. to drop the properties already shown to fail) and the
+// next solve go to a fresh instance built from the clause log.
+void satcheck_kissatt::restart_if_solved()
+{
+  if(!solved)
+    return;
+  kissat_release(solver);
+  solver = kissat_init();
+  for(const int lit : clause_log)
+    kissat_add(solver, lit);
+  solved = false;
+}
+
 propt::resultt satcheck_kissatt::do_prop_solve()
 {
   INVARIANT(status != statust::ERROR, "there cannot be an error");
 
-  // kissat non e' incrementale: le assumption sono gia' state consumate come
-  // clausole unitarie, quindi un secondo solve risolverebbe un'istanza diversa
-  // da quella richiesta senza segnalarlo.
-  INVARIANT(
-    !solved, "kissat is not incremental: prop_solve() can only be called once");
+  // Kissat is not incremental and the previous assumptions were added as
+  // unit clauses: a second solve starts a fresh instance from the clause log
+  // (aborted before: "kissat_add: incremental solving not supported",
+  // regression kissat-resolve-unreach).
+  restart_if_solved();
 
   log.statistics() << (no_variables() - 1) << " variables, " << clause_counter
                    << " clauses" << messaget::eom;

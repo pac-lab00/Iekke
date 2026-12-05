@@ -1,0 +1,14 @@
+CORE
+main.c
+--cbmc-memory-model --unwind 2 --allow-pointer-unsoundness --kissat
+^EXIT=10$
+^SIGNAL=0$
+^\[main\.assertion\.1\] .*: FAILURE$
+^\[main\.assertion\.2\] .*: SUCCESS$
+^VERIFICATION FAILED$
+--
+incremental solving not supported
+--
+--kissat solves again after a satisfiable answer (remaining properties): the
+in-process Kissat must start a fresh instance, not abort, and the second
+answer must be right.

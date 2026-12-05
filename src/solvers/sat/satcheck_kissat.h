@@ -11,6 +11,7 @@
 #ifndef CPROVER_SOLVERS_SAT_SATCHECK_KISSAT_H
 #define CPROVER_SOLVERS_SAT_SATCHECK_KISSAT_H
 
+#include <vector>
 #include "cnf.h"
 
 #include <solvers/hardness_collector.h>
@@ -45,10 +46,16 @@ public:
 
 protected:
   resultt do_prop_solve() override;
+  void restart_if_solved();
 
   kissat *solver;
   bvt assumptions;
   bool solved = false;
+  /// Every clause added, as Kissat's literals with 0 after each clause.
+  /// Kissat is not incremental: a second solve (CBMC solves again after a
+  /// satisfiable answer, e.g. for the remaining properties or a data race)
+  /// starts a fresh instance from this log.
+  std::vector<int> clause_log;
 };
 
 #endif // CPROVER_SOLVERS_SAT_SATCHECK_KISSAT_H
