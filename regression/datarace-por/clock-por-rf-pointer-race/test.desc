@@ -1,0 +1,11 @@
+CORE
+main.c
+--datarace --no-assertions --allow-pointer-unsoundness --cbmc-memory-model --round-clock auto --unwind 2 --clock-por-rf
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^VERIFICATION SUCCESSFUL$
+--
+--clock-por-rf under --datarace must leave free every block with an access
+in a candidate race pair, including writes through a pointer.

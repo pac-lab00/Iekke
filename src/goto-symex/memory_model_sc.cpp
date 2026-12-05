@@ -194,30 +194,29 @@ void memory_model_sct::clock_canonical_rf(
   //        rho (e would come between them);
   //   PS   e is a write to x: a write u to x is in the gap and u or e is
   //        observed by a read outside its atomic section.
-  // Under --datarace a block with a write that another thread also writes
-  // is left free: read-from classes do not see two writes that no read
-  // observes, so two schedules in one class can differ in a write/write race
-  // (block_can_race in lazy_po_canonical.cpp, same exemption).
+  // Under --datarace a block with an access in a candidate race pair is
+  // left free: read-from classes do not preserve which accesses are
+  // adjacent, so two schedules in one class can differ in a race
+  // (block_can_race in lazy_po_canonical.cpp exempts write/write only).
   if(!clock_por_rf || round_clock == 0)
     return;
-  // object -> threads that write it (for the race exemption)
-  std::map<irep_idt, std::set<unsigned>> writers;
+  // Events in some candidate race pair (for the race exemption). The pairs
+  // are those the race check considers, which match accesses through
+  // pointers to the same object: an exemption by address (a write that
+  // another thread also writes, as block_can_race) missed the race on
+  // v[0] in singleton-b.i, where the writes go through the pointer v, and
+  // the reduction lost it (FAILED -> SUCCESSFUL).
+  std::set<event_it> in_race_pair;
   if(enable_datarace)
-    for(const auto &a : address_map)
-      for(const event_it &w : a.second.writes)
-        writers[a.first].insert(w->source.thread_nr);
+    for(const auto &pair : equation.numbered_dataraces)
+    {
+      in_race_pair.insert(pair.first);
+      in_race_pair.insert(pair.second);
+    }
   const auto block_can_race = [&](const std::vector<event_it> &block) {
     for(const event_it &a : block)
-    {
-      if(!a->is_shared_write())
-        continue;
-      const auto it = writers.find(address(a));
-      if(it == writers.end())
-        continue;
-      for(const unsigned u : it->second)
-        if(u != a->source.thread_nr)
-          return true;
-    }
+      if(in_race_pair.count(a))
+        return true;
     return false;
   };
 
