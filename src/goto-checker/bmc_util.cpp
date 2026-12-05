@@ -807,9 +807,14 @@ static std::size_t round_clock_from_options(
   const std::size_t cap = 64;
   symex_target_equationt probe_equation{equation};
   bool at_cap = false;
+  // The bound is taken without --cs-reduction: it is not validated with
+  // round clocks (see the memory model set-up in run_property_decider).
+  optionst bound_options{options};
+  bound_options.set_option("cs-reduction", 0);
   const std::size_t bound = std::max<std::size_t>(
     1,
-    make_lazy_po(options, ns, 1).static_round_bound(probe_equation, cap, at_cap));
+    make_lazy_po(bound_options, ns, 1)
+      .static_round_bound(probe_equation, cap, at_cap));
   if(at_cap)
   {
     log.warning() << "Round clock: the static round bound reaches the cap of "
@@ -900,8 +905,14 @@ void postprocess_equation(
         round_clock_from_options(equation, options, ns, ui_message_handler);
       round_clock_rounds() = memory_model->round_clock;
       memory_model->clock_por = options.get_bool_option("clock-por");
+      // --cs-reduction is validated with the round-robin encoding and with
+      // CBMC's clock; under --round-clock it made the race check report races
+      // on race-free programs (regressions memory-model-round-clock-mutex-
+      // racefree, race-cutoff-family-racefree), so round clocks run without it.
       memory_model->cs_reduction =
-        options.get_unsigned_int_option("cs-reduction");
+        memory_model->round_clock == 0
+          ? options.get_unsigned_int_option("cs-reduction")
+          : 0;
       memory_model->clock_por_rf = options.get_bool_option("clock-por-rf");
       memory_model->hybrid_array_rf = options.get_bool_option("hybrid-array-rf");
       memory_model->hybrid_round_values =
