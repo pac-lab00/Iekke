@@ -542,6 +542,7 @@ bool symex_target_equationt::split_suffix(const SSA_stept &step) const
 {
   static const bool mm = getenv("IEKKE_MM_SPLIT") != nullptr;
   return is_por_constraint(step) || step.comment == "cs-reduction constraint" ||
+         step.comment == "hb lemma" || step.comment == "corr lemma" ||
          (mm && memory_model_steps.count(&step) != 0);
 }
 
@@ -597,18 +598,21 @@ void symex_target_equationt::convert_canonical_constraints(
   decision_proceduret &decision_procedure)
 {
   std::size_t dropped_canonical = 0;
-  // Two passes: the POR constraints, then the cs-reduction constraints
-  // (IEKKE_CS_CONSTRAINT), so each is a contiguous range of the DIMACS.
+  // Three passes: the POR constraints, then the cs-reduction constraints
+  // (IEKKE_CS_CONSTRAINT), then the static ordering lemmas (IEKKE_HB_LEMMA,
+  // IEKKE_CORR), so each is a contiguous range of the DIMACS.
   // IEKKE_DROP_CS leaves the cs-reduction constraints out.
   static const bool drop_cs = getenv("IEKKE_DROP_CS") != nullptr;
-  for(int pass = 0; pass < 2; ++pass)
+  for(int pass = 0; pass < 3; ++pass)
   {
   std::size_t step_index = 0;
   for(auto &step : SSA_steps)
   {
     set_clause_key(step);
     const bool cs_step = step.comment == "cs-reduction constraint";
-    if(cs_step != (pass == 1))
+    const bool lemma_step =
+      step.comment == "hb lemma" || step.comment == "corr lemma";
+    if((cs_step ? 1 : lemma_step ? 2 : 0) != pass)
     {
       ++step_index;
       continue;

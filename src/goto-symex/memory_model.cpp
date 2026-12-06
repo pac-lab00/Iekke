@@ -76,7 +76,9 @@ void memory_model_baset::read_from(symex_target_equationt &equation)
   // event of thread c (spawn chain). Used by IEKKE_HB_PROBE and IEKKE_HB_LEMMA.
   static const bool hb_lemma = getenv("IEKKE_HB_LEMMA") != nullptr;
   std::map<unsigned, std::map<unsigned, unsigned>> cut;
-  if(hb_lemma || getenv("IEKKE_HB_PROBE") != nullptr)
+  if(
+    hb_lemma || getenv("IEKKE_HB_PROBE") != nullptr ||
+    getenv("IEKKE_CORR") != nullptr)
     for(auto it = equation.SSA_steps.begin(); it != equation.SSA_steps.end(); ++it)
       if(it->is_spawn())
       {
@@ -295,6 +297,63 @@ void memory_model_baset::read_from(symex_target_equationt &equation)
       }
     }
     // __WP_ADD_END__ for deadlock
+  }
+  // IEKKE_CORR=probe|lemma: read-read coherence. r1 before r2 in one
+  // thread, same object, w2 statically before w: r1 reading w and r2
+  // reading w2 is impossible (r2 would come before w, w before r1).
+  // Clause: not rf(r1,w) or not rf(r2,w2). Proof: iekke-proofs/HBLemma.lean
+  // lemma_CoRR and hb_lemma_proof.md. "probe" only counts.
+  if(const char *corr = getenv("IEKKE_CORR"))
+  {
+    const bool emit = std::string(corr) == "lemma";
+    std::size_t pairs = 0, lemmas = 0;
+    // IEKKE_CORR_CAP: most lemmas emitted (default 200000)
+    const char *cap_env = getenv("IEKKE_CORR_CAP");
+    const std::size_t corr_cap =
+      cap_env != nullptr ? std::stoul(cap_env) : 200000;
+    for(const auto &address : address_map)
+      for(const auto &r1 : address.second.reads)
+      {
+        // Only the next read of the same object in the same thread: the
+        // lemmas of all pairs grow with reads^2 * writes^2 (1.4 million on
+        // barrier-monitor, out of memory at 6 GB). A subset of implied
+        // lemmas is still sound.
+        event_it r2 = equation.SSA_steps.end();
+        for(const auto &r : address.second.reads)
+          if(
+            r != r1 && r->source.thread_nr == r1->source.thread_nr &&
+            hb_rel(r1, r) &&
+            (r2 == equation.SSA_steps.end() || numbering[r] < numbering[r2]))
+            r2 = r;
+        if(r2 == equation.SSA_steps.end())
+          continue;
+        {
+          ++pairs;
+          for(const auto &w : address.second.writes)
+          {
+            const auto s1 = choice_symbols.find({r1, w});
+            if(s1 == choice_symbols.end())
+              continue;
+            for(const auto &w2 : address.second.writes)
+            {
+              if(w2 == w || !hb_rel(w2, w))
+                continue;
+              const auto s2 = choice_symbols.find({r2, w2});
+              if(s2 == choice_symbols.end())
+                continue;
+              ++lemmas;
+              if(emit && lemmas <= corr_cap)
+                add_constraint(
+                  equation,
+                  or_exprt{not_exprt{s1->second}, not_exprt{s2->second}},
+                  "corr lemma",
+                  r2->source);
+            }
+          }
+        }
+      }
+    std::cerr << "IEKKE_CORR read pairs " << pairs << " lemmas " << lemmas
+              << (emit ? " emitted" : " counted") << "\n";
   }
   // LAZYPO_RF_STATS: read-from candidates and how many the pruning removed
   if(getenv("LAZYPO_RF_STATS") != nullptr)
