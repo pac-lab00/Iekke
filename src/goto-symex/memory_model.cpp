@@ -67,6 +67,74 @@ void memory_model_baset::read_from(symex_target_equationt &equation)
   // make them match at least one
   // (internal or external) write.
 
+  // IEKKE_HB_PROBE (measurement only, changes nothing): how many read-from
+  // candidates (r,w) a static happens-before over program order and spawn
+  // edges rules out. L1: r HB w. L2: w HB w' HB r with w' to the same address
+  // and certain when r happens (guard true or w' in the read's thread with
+  // no guard). Joins not modelled yet: a lower bound.
+  // cut[c][p]: events of thread p numbered below it happen before every
+  // event of thread c (spawn chain). Used by IEKKE_HB_PROBE and IEKKE_HB_LEMMA.
+  static const bool hb_lemma = getenv("IEKKE_HB_LEMMA") != nullptr;
+  std::map<unsigned, std::map<unsigned, unsigned>> cut;
+  if(hb_lemma || getenv("IEKKE_HB_PROBE") != nullptr)
+    for(auto it = equation.SSA_steps.begin(); it != equation.SSA_steps.end(); ++it)
+      if(it->is_spawn())
+      {
+        const unsigned p = it->source.thread_nr, c = it->spawned_thread_nr;
+        auto &m = cut[c];
+        m = cut[p];
+        m[p] = numbering.count(it) ? numbering[it] : 0;
+      }
+  const auto hb_rel = [&](event_it a, event_it b) {
+    const unsigned ta = a->source.thread_nr, tb = b->source.thread_nr;
+    if(ta == tb)
+      return numbering[a] < numbering[b];
+    const auto c = cut.find(tb);
+    if(c == cut.end())
+      return false;
+    const auto x = c->second.find(ta);
+    return x != c->second.end() && numbering[a] < x->second;
+  };
+  // L2: a write w2 to the same object that happens in every execution where
+  // r does, after w and before r, so r never reads from w (SC order).
+  const auto overwritten = [&](event_it r, event_it w, const std::vector<event_it> &writes) {
+    for(const auto &w2 : writes)
+      if(w2 != w && w2->guard.is_true() && hb_rel(w, w2) && hb_rel(w2, r))
+        return true;
+    return false;
+  };
+  if(getenv("IEKKE_HB_PROBE") != nullptr)
+  {
+    const auto hb = hb_rel;
+    std::size_t cand = 0, cross = 0, l1 = 0, l2 = 0;
+    for(const auto &address : address_map)
+      for(const auto &r : address.second.reads)
+        for(const auto &w : address.second.writes)
+        {
+          if(r->source.thread_nr == w->source.thread_nr && po(r, w))
+            continue; // already pruned by CBMC
+          ++cand;
+          const bool x = r->source.thread_nr != w->source.thread_nr;
+          if(x)
+            ++cross;
+          if(hb(r, w))
+          {
+            ++l1;
+            continue;
+          }
+          for(const auto &w2 : address.second.writes)
+            if(
+              w2 != w && w2->guard.is_true() && hb(w, w2) && hb(w2, r) &&
+              (x || w2->source.thread_nr != r->source.thread_nr))
+            {
+              ++l2;
+              break;
+            }
+        }
+    std::cerr << "IEKKE_HB_PROBE candidates " << cand << " cross-thread " << cross
+              << " L1 " << l1 << " L2 " << l2 << "\n";
+  }
+
   for(const auto &address : address_map)
   {
     if(
@@ -144,6 +212,14 @@ void memory_model_baset::read_from(symex_target_equationt &equation)
 
         rf_choice_symbols.push_back(register_read_from_choice_symbol(
           read_event, write_event, equation));
+        if(
+          hb_lemma &&
+          overwritten(read_event, write_event, address.second.writes))
+          add_constraint(
+            equation,
+            not_exprt{rf_choice_symbols.back()},
+            "hb lemma",
+            read_event->source);
         
         // __WP_ADD_BEGIN__ for deadlock
         if (enable_deadlock) {
