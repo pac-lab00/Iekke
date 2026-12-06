@@ -339,6 +339,12 @@ private:
     atomic_blocks;
   std::unordered_map<unsigned, unsigned> n_bit;
   std::unordered_map<unsigned, unsigned> labels;
+  /// IEKKE_CS_CONSTRAINT: (thread, label) of every context-switch point that
+  /// --cs-reduction would remove by joining the access to the previous block.
+  /// The point is kept, and create_cs_constraint forbids stopping there
+  /// ("cs-reduction constraint"), so the reduction is a separable suffix of
+  /// the formula, like the POR constraints.
+  std::vector<std::pair<unsigned, unsigned>> cs_constraint_points;
   std::unordered_map<unsigned,std::unordered_map<unsigned, std::vector<exprt>>> guards; // < thread, < label, < num, guard > > >
 
   void handling_active_threads(
@@ -347,6 +353,7 @@ private:
   void check_shared_event(
     symex_target_equationt &equation);
 
+  void create_cs_reduction_constraints(symex_target_equationt &equation);
   void handling_atomic_sections(
     symex_target_equationt &equation);
 

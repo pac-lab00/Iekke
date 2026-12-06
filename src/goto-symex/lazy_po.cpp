@@ -240,6 +240,7 @@ void lazy_pot::operator()(
   }
 
   create_cs_constraint(equation);
+  create_cs_reduction_constraints(equation);
   phase("context-switch");
 
   if(empty_round_literals)

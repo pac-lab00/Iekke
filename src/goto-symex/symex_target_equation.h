@@ -15,6 +15,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <algorithm>
 #include <iosfwd>
 #include <list>
+#include <unordered_set>
 #include <unordered_map>
 
 #include <util/invariant.h>
@@ -346,6 +347,12 @@ public:
   std::set<std::string> preserved_accesses;
 
   std::vector<std::pair<event_it, event_it>> numbered_dataraces;
+  /// Steps added by the partial-order memory model (bmc_util.cpp). Experiment
+  /// IEKKE_MM_SPLIT: they are treated like POR constraints by IEKKE_POR_LAST /
+  /// IEKKE_DROP_POR_ALL, so the DIMACS is the formula without the memory
+  /// model (A) followed by its clauses (B), for the SAT-modulo-SAT probe.
+  std::unordered_set<const SSA_stept *> memory_model_steps;
+  bool split_suffix(const SSA_stept &step) const;
   std::map<event_it, exprt> read_dirties;
   // __SZH_ADD_END__
 

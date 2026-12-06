@@ -944,7 +944,16 @@ void postprocess_equation(
         memory_model->enable_deadlock = true;
       // __WP_ADD_END__
 
+      const auto before_memory_model =
+        equation.SSA_steps.empty() ? equation.SSA_steps.end()
+                                   : std::prev(equation.SSA_steps.end());
       (*memory_model)(equation, ui_message_handler);
+      for(auto it = before_memory_model == equation.SSA_steps.end()
+                      ? equation.SSA_steps.begin()
+                      : std::next(before_memory_model);
+          it != equation.SSA_steps.end();
+          ++it)
+        equation.memory_model_steps.insert(&*it);
     }
   }
 

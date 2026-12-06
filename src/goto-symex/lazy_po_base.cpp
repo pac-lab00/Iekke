@@ -675,6 +675,21 @@ void lazy_pot::create_cs_constraint(
   }
 }
 
+/// IEKKE_CS_CONSTRAINT: no context switch right before label l of thread t,
+/// in any round: cs^r != l, i.e. GE(t,r,l) => GE(t,r,l+1). With the label
+/// kept, this gives the executions of the merged block (--cs-reduction).
+void lazy_pot::create_cs_reduction_constraints(symex_target_equationt &equation)
+{
+  for(const auto &p : cs_constraint_points)
+    for(std::size_t round = 1; round <= rounds; ++round)
+      equation.constraint(
+        implies_exprt{
+          create_ge_symbol(p.first, round, p.second),
+          create_ge_symbol(p.first, round, p.second + 1)},
+        "cs-reduction constraint",
+        equation.SSA_steps.begin()->source);
+}
+
 void lazy_pot::handling_atomic_sections(
   symex_target_equationt &equation)
 {

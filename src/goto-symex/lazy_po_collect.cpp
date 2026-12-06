@@ -413,10 +413,11 @@ void lazy_pot::collect_reads_and_writes(
   // join the previous block (see cs_reduction.h).
   const cs_reductiont commuting(
     ssa_steps, this->cs_reduction, cs_reductiont::prologue_end(ssa_steps));
+  static const bool cs_as_constraint = getenv("IEKKE_CS_CONSTRAINT") != nullptr;
   const auto may_join_block = [&](const SSA_stept &step, bool single_thread) {
     if(single_thread)
       return true;
-    return commuting.commutes(step);
+    return !cs_as_constraint && commuting.commutes(step);
   };
 
   // Publication filter. A write to (or read of) a freshly allocated object,
@@ -816,6 +817,11 @@ void lazy_pot::collect_reads_and_writes(
         {
           labels[s_it->source.thread_nr]++;
           num = 0;
+          if(
+            cs_as_constraint && labels[s_it->source.thread_nr] > 1 &&
+            commuting.commutes(*s_it))
+            cs_constraint_points.emplace_back(
+              s_it->source.thread_nr, labels[s_it->source.thread_nr]);
         }
         else
           num++;
@@ -932,6 +938,11 @@ void lazy_pot::collect_reads_and_writes(
         {
           labels[s_it->source.thread_nr]++;
           num = 0;
+          if(
+            cs_as_constraint && labels[s_it->source.thread_nr] > 1 &&
+            commuting.commutes(*s_it))
+            cs_constraint_points.emplace_back(
+              s_it->source.thread_nr, labels[s_it->source.thread_nr]);
         }
         else
           num++;

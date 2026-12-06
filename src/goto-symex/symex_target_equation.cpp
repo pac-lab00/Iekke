@@ -538,6 +538,13 @@ bool iekke_por_last()
   return b;
 }
 
+bool symex_target_equationt::split_suffix(const SSA_stept &step) const
+{
+  static const bool mm = getenv("IEKKE_MM_SPLIT") != nullptr;
+  return is_por_constraint(step) || step.comment == "cs-reduction constraint" ||
+         (mm && memory_model_steps.count(&step) != 0);
+}
+
 void symex_target_equationt::convert_constraints(
   decision_proceduret &decision_procedure)
 {
@@ -550,12 +557,12 @@ void symex_target_equationt::convert_constraints(
     // first-read") is converted here, next to the exec literals it depends
     // on: the formula is the same either way, but the SAT variable numbering
     // is not, and Glucose is sensitive to it.
-    if(iekke_por_last() && step.is_constraint() && is_por_constraint(step))
+    if(iekke_por_last() && step.is_constraint() && split_suffix(step))
     {
       ++step_index;
       continue;
     }
-    if(drop_por_all() && step.is_constraint() && is_por_constraint(step))
+    if(drop_por_all() && step.is_constraint() && split_suffix(step))
     {
       step.converted = true;
       ++step_index;
@@ -589,13 +596,31 @@ void symex_target_equationt::convert_constraints(
 void symex_target_equationt::convert_canonical_constraints(
   decision_proceduret &decision_procedure)
 {
-  std::size_t step_index = 0;
   std::size_t dropped_canonical = 0;
+  // Two passes: the POR constraints, then the cs-reduction constraints
+  // (IEKKE_CS_CONSTRAINT), so each is a contiguous range of the DIMACS.
+  // IEKKE_DROP_CS leaves the cs-reduction constraints out.
+  static const bool drop_cs = getenv("IEKKE_DROP_CS") != nullptr;
+  for(int pass = 0; pass < 2; ++pass)
+  {
+  std::size_t step_index = 0;
   for(auto &step : SSA_steps)
   {
     set_clause_key(step);
+    const bool cs_step = step.comment == "cs-reduction constraint";
+    if(cs_step != (pass == 1))
+    {
+      ++step_index;
+      continue;
+    }
+    if(cs_step && drop_cs)
+    {
+      step.converted = true;
+      ++step_index;
+      continue;
+    }
     if(step.is_constraint() && !step.ignore && !step.converted
-       && is_por_constraint(step))
+       && split_suffix(step))
     {
       log.conditional_output(log.debug(), [&step](messaget::mstreamt &mstream) {
         step.output(mstream);
@@ -620,6 +645,7 @@ void symex_target_equationt::convert_canonical_constraints(
         decision_procedure, hardness_register_ssa(step_index, step));
     }
     ++step_index;
+  }
   }
   if(dropped_canonical != 0)
     std::cerr << "IEKKE_DROP_CANONICAL: dropped " << dropped_canonical
