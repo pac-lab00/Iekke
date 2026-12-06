@@ -80,10 +80,22 @@ void memory_model_baset::read_from(symex_target_equationt &equation)
     for(auto it = equation.SSA_steps.begin(); it != equation.SSA_steps.end(); ++it)
       if(it->is_spawn())
       {
+        // Under --merge-exclusive-threads one thread has several spawns on
+        // paths that exclude each other: keep, per thread, the smallest
+        // cut over them. An event below the smallest spawn precedes the
+        // spawn that happens (common prefix, or before it on its own path);
+        // one between two spawns may run after the one that happens.
         const unsigned p = it->source.thread_nr, c = it->spawned_thread_nr;
-        auto &m = cut[c];
-        m = cut[p];
+        std::map<unsigned, unsigned> m = cut[p];
         m[p] = numbering.count(it) ? numbering[it] : 0;
+        const auto old = cut.find(c);
+        if(old != cut.end())
+          for(auto &x : m)
+          {
+            const auto y = old->second.find(x.first);
+            x.second = y == old->second.end() ? 0 : std::min(x.second, y->second);
+          }
+        cut[c] = m;
       }
   const auto hb_rel = [&](event_it a, event_it b) {
     const unsigned ta = a->source.thread_nr, tb = b->source.thread_nr;
@@ -120,6 +132,10 @@ void memory_model_baset::read_from(symex_target_equationt &equation)
           if(hb(r, w))
           {
             ++l1;
+            if(getenv("IEKKE_HB_PROBE")[0] == '2')
+              std::cerr << "IEKKE_HB_PROBE L1 " << address.first << " r t"
+                        << r->source.thread_nr << "#" << numbering[r] << " w t"
+                        << w->source.thread_nr << "#" << numbering[w] << "\n";
             continue;
           }
           for(const auto &w2 : address.second.writes)
