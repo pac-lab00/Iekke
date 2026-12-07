@@ -44,6 +44,7 @@ public:
 
 protected:
   resultt do_prop_solve() override;
+  void declare_variables();
 
   // NOLINTNEXTLINE(readability/identifiers)
   CaDiCaL::Solver * solver;

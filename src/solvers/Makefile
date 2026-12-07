@@ -87,6 +87,7 @@ SRC = $(BOOLEFORCE_SRC) \
       $(PICOSAT_SRC) \
       $(SQUOLEM2_SRC) \
       $(CADICAL_SRC) \
+      sat/satcheck_mallob.cpp \
       $(KISSAT_SRC) \
       decision_procedure.cpp \
       flattening/arrays.cpp \

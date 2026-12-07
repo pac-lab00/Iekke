@@ -181,6 +181,8 @@ void cbmc_parse_optionst::set_default_options(optionst &options)
   options.set_option("array-rf", true);
   options.set_option("glucose", false);
   options.set_option("kissat", false);
+  options.set_option("cadical", false);
+  options.set_option("mallob", false);
 
   // Other default
   options.set_option("arrays-uf", "auto");
@@ -222,6 +224,12 @@ void cbmc_parse_optionst::get_command_line_options(optionst &options)
 
   if(cmdline.isset("kissat"))
     options.set_option("kissat", true);
+
+  if(cmdline.isset("cadical"))
+    options.set_option("cadical", true);
+
+  if(cmdline.isset("mallob"))
+    options.set_option("mallob", true);
 
   if(cmdline.isset("function"))
     options.set_option("function", cmdline.get_value("function"));

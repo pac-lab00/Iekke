@@ -27,7 +27,10 @@ tvt satcheck_cadicalt::l_get(literalt a) const
   if(a.var_no() > narrow<unsigned>(solver->vars()))
     return tvt(tvt::tv_enumt::TV_UNKNOWN);
 
-  const int val = solver->val(a.dimacs());
+  // CaDiCaL >= 2: val(lit) returns lit when lit is true and -lit when it is
+  // false, so the sign of val(-v) is not the truth of -v. Ask for the
+  // variable and apply the literal's sign.
+  const int val = solver->val(narrow<int>(a.var_no()));
   if(val>0)
     result = tvt(true);
   else if(val<0)
@@ -35,7 +38,7 @@ tvt satcheck_cadicalt::l_get(literalt a) const
   else
     return tvt(tvt::tv_enumt::TV_UNKNOWN);
 
-  return result;
+  return a.sign() ? !result : result;
 }
 
 const std::string satcheck_cadicalt::solver_text()
@@ -53,6 +56,7 @@ void satcheck_cadicalt::lcnf(const bvt &bv)
       INVARIANT(lit.var_no() < no_variables(), "reject out of bound variables");
   }
 
+  declare_variables();
   for(const auto &lit : bv)
   {
     if(!lit.is_false())
@@ -104,6 +108,7 @@ propt::resultt satcheck_cadicalt::do_prop_solve()
     }
   }
 
+  declare_variables();
   for(const auto &a : assumptions)
     solver->assume(a.dimacs());
 
@@ -137,6 +142,17 @@ satcheck_cadicalt::satcheck_cadicalt(message_handlert &message_handler)
   : cnf_solvert(message_handler), solver(new CaDiCaL::Solver())
 {
   solver->set("quiet", 1);
+  // CaDiCaL >= 2 may add its own variables (bounded variable addition) and
+  // then requires user variables to be declared; CBMC numbers variables
+  // itself, so switch BVA off and declare every variable before use.
+  solver->set("factor", 0);
+}
+
+void satcheck_cadicalt::declare_variables()
+{
+  const int max_var = narrow<int>(no_variables()) - 1;
+  if(max_var > solver->vars())
+    solver->declare_more_variables(max_var - solver->vars());
 }
 
 satcheck_cadicalt::~satcheck_cadicalt()

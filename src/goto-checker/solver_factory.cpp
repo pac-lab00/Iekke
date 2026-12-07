@@ -220,6 +220,12 @@ make_satcheck_prop(message_handlert &message_handler, const optionst &options)
 #include "solvers/sat/satcheck_glucose.h"
 #include "solvers/sat/satcheck_kissat.h"
 #endif
+#ifdef HAVE_CADICAL
+#include "solvers/sat/satcheck_cadical.h"
+#endif
+#include "solvers/sat/satcheck_mallob.h"
+#ifdef HAVE_CADICAL
+#endif
 
 static std::unique_ptr<propt>
 get_sat_solver(message_handlert &message_handler, const optionst &options)
@@ -268,6 +274,38 @@ std::unique_ptr<solver_factoryt::solvert> solver_factoryt::get_minisat()
 std::unique_ptr<solver_factoryt::solvert> solver_factoryt::get_default()
 {
   auto solver = util_make_unique<solvert>();
+  // Mallob as an incremental solver (--mallob, server started by the script
+  // in IEKKE_MALLOB_SCRIPT): each solve is a revision of one Mallob job.
+  // Same guard as --cadical.
+  if(
+    options.get_bool_option("mallob") &&
+    !(options.get_unsigned_int_option("rounds") == 0 &&
+      (options.get_bool_option("deagle-closure") ||
+       options.get_bool_option("deagle-icd") ||
+       options.get_bool_option("deagle-segment"))))
+  {
+    solver->set_prop(
+      make_satcheck_prop<satcheck_mallobt>(message_handler, options));
+  }
+  else
+#ifdef HAVE_CADICAL
+  // In-process CaDiCaL, opt-in (--cadical). Unlike Kissat it is incremental,
+  // so it also serves --datarace, whose check solves again after each
+  // satisfiable answer; there --kissat silently falls back to MiniSAT.
+  // Same guard as --kissat/--glucose: without --rounds the memory-model
+  // encoding hands its ordering constraints to the Deagle solver.
+  if(
+    options.get_bool_option("cadical") &&
+    !(options.get_unsigned_int_option("rounds") == 0 &&
+      (options.get_bool_option("deagle-closure") ||
+       options.get_bool_option("deagle-icd") ||
+       options.get_bool_option("deagle-segment"))))
+  {
+    solver->set_prop(
+      make_satcheck_prop<satcheck_cadicalt>(message_handler, options));
+  }
+  else
+#endif
 #ifdef HAVE_KISSAT
   // kissat in-process, opt-in e primo nella catena come --glucose. Serve a
   // separare "solver moderno" da "path esterno": finora un solver con

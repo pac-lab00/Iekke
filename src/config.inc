@@ -34,7 +34,7 @@ endif
 # Glucose in-process, in aggiunta a MiniSat2: serve al tier di decisione POR
 # (--glucose). Il default resta MiniSat2, quindi i solver Deagle non cambiano.
 GLUCOSE = ../../glucose-syrup
-#CADICAL = ../../cadical
+CADICAL = ../../cadical
 # Kissat in-process (--kissat), opt-in; build ../../kissat first (./configure && make)
 KISSAT = ../../kissat
 

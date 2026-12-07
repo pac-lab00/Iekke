@@ -216,6 +216,8 @@ void run_property_decider(
   "(por)" \
   "(glucose)" \
   "(kissat)" \
+  "(cadical)" \
+  "(mallob)" \
   "(unwinding-assertions)" \
   "(no-unwinding-assertions)" \
   "(mm-strict-guard)" \
