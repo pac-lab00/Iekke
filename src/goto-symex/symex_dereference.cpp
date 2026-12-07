@@ -14,12 +14,14 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/arith_tools.h>
 #include <util/byte_operators.h>
 #include <util/c_types.h>
+#include <util/config.h>
 #include <util/exception_utils.h>
 #include <util/expr_util.h>
 #include <util/fresh_symbol.h>
 #include <util/invariant.h>
 #include <util/pointer_offset_size.h>
 #include <util/simplify_expr.h>
+#include <util/ssa_expr.h>
 
 #include <pointer-analysis/value_set_dereference.h>
 
@@ -256,8 +258,14 @@ goto_symext::cache_dereference(exprt &dereference_result, statet &state)
 /// For full details of this method's pointer replacement and potential side-
 /// effects see \ref goto_symext::dereference
 /// Replace, in the result of a dereference, every byte extract whose offset
-/// is a constant and whose bytes all lie outside its operand by a fresh
+/// is a constant and whose bytes all lie outside its operand by a
 /// nondeterministic value of its type (see goto_symext::dereference_rec).
+/// The value is made of one nondeterministic byte per object and offset, the
+/// same symbol at every load: no store reaches those bytes (see
+/// symex_assignt::assign_byte_extract), so two loads of the same bytes read
+/// the same value. A fresh value per load let x = p->f; assert(x == p->f);
+/// fail, a false alarm on the ldv-linux irda drivers. Only an object that
+/// is an SSA symbol has such a name; any other load is left as it is.
 void goto_symext::replace_loads_outside_object(exprt &expr)
 {
   if(
@@ -271,10 +279,24 @@ void goto_symext::replace_loads_outside_object(exprt &expr)
     const auto value_size = pointer_offset_size(be.type(), ns);
     if(
       offset.has_value() && object_size.has_value() && value_size.has_value() &&
-      (*offset >= *object_size || *offset + *value_size <= 0))
+      (*offset >= *object_size || *offset + *value_size <= 0) &&
+      is_ssa_expr(be.op()))
     {
-      expr =
-        path_storage.build_symex_nondet(expr.type(), expr.source_location());
+      const std::string prefix =
+        "symex::outside::" +
+        id2string(to_ssa_expr(be.op()).get_l1_object_identifier()) + "::";
+      const typet byte_type = unsignedbv_typet{config.ansi_c.char_width};
+      exprt::operandst bytes;
+      for(mp_integer i = 0; i < *value_size; ++i)
+        bytes.push_back(nondet_symbol_exprt{
+          prefix + integer2string(*offset + i), byte_type});
+      const array_typet bytes_type{
+        byte_type, from_integer(*value_size, size_type())};
+      expr = byte_extract_exprt{
+        expr.id(),
+        array_exprt{std::move(bytes), bytes_type},
+        from_integer(0, be.offset().type()),
+        expr.type()};
       return;
     }
   }
