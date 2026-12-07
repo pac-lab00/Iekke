@@ -1,6 +1,6 @@
 // With --yaml-witness-values the violation witness carries the values read
-// from __VERIFIER_nondet_*, as function_return waypoints: a validator that
-// executes the program (ConcurrentWitness2Test) otherwise runs it with inputs
+// from __VERIFIER_nondet_*, here as an assumption over x (no thread exists
+// yet, so reading x races with nothing): a validator that executes the program (ConcurrentWitness2Test) otherwise runs it with inputs
 // of its own (pthread-overflow/barrier-reuse-no-reset was confirmed only
 // with them).
 #include <pthread.h>

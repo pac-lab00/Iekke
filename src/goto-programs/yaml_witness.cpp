@@ -28,8 +28,11 @@ Module: Violation Witnesses in the YAML Format
 #include "yaml_witness.h"
 
 #include <util/arith_tools.h>
+#include <util/namespace.h>
 #include <util/optional.h>
 #include <util/std_code.h>
+#include <util/symbol.h>
+#include <util/symbol_table_base.h>
 #include <util/source_location.h>
 
 #include "goto_trace.h"
@@ -137,6 +140,66 @@ static bool is_nondet_call_result(const goto_programt::instructiont &instruction
          id2string(rhs.get(ID_C_identifier)).rfind("__VERIFIER_nondet_", 0) == 0;
 }
 
+/// Where the value \p step assigned from a __VERIFIER_nondet_* call can be
+/// stated as an `assumption` waypoint over the variable, `v == 30`, instead of
+/// a `function_return` waypoint over the call, `\\result == 30`:
+/// UAutomizer matches no function_return waypoint, so the witness then
+/// describes no execution and it rejects it (pthread-overflow/
+/// deep-fib-nondet-steps: "Unmatched follow waypoints", TRUE in 0.2 s; the
+/// same witness with the assumption is matched and searched).
+/// An assumption holds before the statement at its location; it is placed at
+/// the next statement of the thread, the trace step \p next, which has to be
+/// the fall-through successor of the assignment in the program -- no jump, no
+/// call, no end of the variable's scope (a DEAD instruction) in between --
+/// so that the variable is in scope there and still has the value.
+/// It reads the variable, so it must not race with another thread: only
+/// before main creates its first thread, when no other thread exists.
+/// \return the variable's name, or nothing when it cannot be used
+static optionalt<std::string> assumption_variable(
+  const goto_trace_stept &step,
+  const goto_trace_stept &next,
+  const namespacet &ns)
+{
+  if(step.full_lhs.id() != ID_symbol || next.thread_nr != step.thread_nr)
+    return {};
+  if(next.function_id != step.function_id)
+    return {};
+  const irep_idt &identifier = to_symbol_expr(step.full_lhs).get_identifier();
+  const symbolt *symbol;
+  if(ns.lookup(identifier, symbol) || symbol->base_name.empty())
+    return {};
+  // the fall-through path from the assignment to the next step
+  auto pc = step.pc;
+  for(++pc; pc != next.pc; ++pc)
+  {
+    if(
+      pc->is_end_function() || pc->is_goto() || pc->is_function_call() ||
+      pc->is_set_return_value() || pc->is_start_thread() || pc->is_throw() ||
+      pc->is_catch() || pc->is_atomic_begin() || pc->is_atomic_end())
+      return {};
+    if(
+      pc->is_dead() && pc->dead_symbol().get_identifier() == identifier)
+      return {};
+    if(pc->is_assign() || pc->is_decl())
+      return {};
+  }
+  // the name has to mean the variable there: no local of another scope with
+  // the same base name in the function (a global is shadowed by any)
+  const std::string prefix = id2string(step.function_id) + "::";
+  std::size_t same_name = 0;
+  for(const auto &entry : ns.get_symbol_table().symbols)
+  {
+    if(entry.second.base_name != symbol->base_name)
+      continue;
+    const std::string id = id2string(entry.first);
+    if(id.rfind(prefix, 0) == 0 || entry.second.is_static_lifetime)
+      ++same_name;
+  }
+  if(same_name != 1)
+    return {};
+  return id2string(symbol->base_name);
+}
+
 /// One waypoint in flow style, so that a segment is one line of the witness
 static std::string waypoint_yaml(const waypointt &waypoint)
 {
@@ -151,13 +214,16 @@ static std::string waypoint_yaml(const waypointt &waypoint)
   result += "}";
   if(!waypoint.constraint.empty())
     result += ", constraint: {value: " + quoted(waypoint.constraint) +
-              ", format: 'ext_c_expression'}";
+              ", format: " +
+              (waypoint.type == "assumption" ? "'c_expression'"
+                                             : "'ext_c_expression'") +
+              "}";
   return result + ", thread_id: " + std::to_string(waypoint.thread_id) + "}}";
 }
 
 bool yaml_violation_content(
   const goto_tracet &goto_trace,
-  const namespacet &,
+  const namespacet &ns,
   std::ostream &out,
   bool with_values)
 {
@@ -335,6 +401,9 @@ bool yaml_violation_content(
   // that it confirmed without (unreach-call, same build).
   std::vector<std::pair<std::size_t, waypointt>> values;
   std::size_t step_nr = 0;
+  // whether main has created a thread yet: before, no other thread exists
+  // (any other thread is created by main or by a thread main created)
+  bool main_has_created = false;
   const auto register_thread = [&](
                                  const source_locationt &location,
                                  std::size_t creator) {
@@ -370,13 +439,36 @@ bool yaml_violation_content(
         it->full_lhs_value.type().id() == ID_bool
           ? mp_integer{it->full_lhs_value.is_true() ? 1 : 0}
           : numeric_cast<mp_integer>(it->full_lhs_value);
+      // the next step of the thread at another line: the next statement
+      auto next = std::next(it);
+      while(next != goto_trace.steps.end() &&
+            (next->thread_nr != it->thread_nr ||
+             !usable(next->pc->source_location()) ||
+             next->pc->source_location().get_line() == location.get_line()))
+        ++next;
+      const auto variable =
+        !main_has_created && it->thread_nr == 0 && inside[0].empty() &&
+            next != goto_trace.steps.end()
+          ? assumption_variable(*it, *next, ns)
+          : optionalt<std::string>{};
       if(usable(location) && id.has_value() && value.has_value())
       {
-        values.emplace_back(
-          step_nr,
-          waypointt{
-            "function_return", location, 0, 0, *id,
-            "\\result == " + integer2string(*value)});
+        if(variable.has_value())
+        {
+          values.emplace_back(
+            step_nr,
+            waypointt{
+              "assumption", next->pc->source_location(), 0, 0, *id,
+              *variable + " == " + integer2string(*value)});
+        }
+        else
+        {
+          values.emplace_back(
+            step_nr,
+            waypointt{
+              "function_return", location, 0, 0, *id,
+              "\\result == " + integer2string(*value)});
+        }
       }
     }
     for(const auto &target : target_steps)
@@ -394,6 +486,8 @@ bool yaml_violation_content(
 
     if(it->type == goto_trace_stept::typet::SPAWN)
     {
+      if(it->thread_nr == 0)
+        main_has_created = true;
       const source_locationt &location = it->spawn_call_location;
       const auto creator = id_of(it->thread_nr);
       if(usable(location) && creator.has_value())
@@ -416,6 +510,8 @@ bool yaml_violation_content(
     const source_locationt &location = it->pc->source_location();
     if(!location.get_bool("#collapsed_pthread_create"))
       continue;
+    if(it->thread_nr == 0)
+      main_has_created = true;
     const auto creator = id_of(it->thread_nr);
     if(!usable(location) || !creator.has_value())
       continue;

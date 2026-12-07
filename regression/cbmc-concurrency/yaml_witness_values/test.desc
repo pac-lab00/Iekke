@@ -4,6 +4,11 @@ main.c
 ^EXIT=10$
 ^SIGNAL=0$
 ^VERIFICATION FAILED$
-^- segment: \[{waypoint: {type: .function_return., action: .follow., location: {file_name: .main.c., line: 17}, constraint: {value: ..result == 2147483647., format: .ext_c_expression.}, thread_id: 0}}\]$
+^- segment: \[{waypoint: {type: .assumption., action: .follow., location: {file_name: .main.c., line: 18}, constraint: {value: .x == 2147483647., format: .c_expression.}, thread_id: 0}}\]$
 --
 ^warning: ignoring
+function_return
+--
+The value read from __VERIFIER_nondet_int before main creates a thread is
+written as an assumption over the variable at the next statement: UAutomizer
+matches no function_return waypoint and rejects a witness with one.
