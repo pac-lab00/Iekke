@@ -245,6 +245,15 @@ void lazy_pot::create_read_constraints(
     if(read_from_vars.count(global_variable) != 0)
       continue;
     const bool implication_form = read_implication;
+    // A read with no write before it reads the object's initial value: one
+    // value per object, the same at every such read. An object that nothing
+    // initialises, such as the failed object behind a pointer symex could not
+    // resolve (p$object), has no initial write, and a read of it was left
+    // free: two reads of p->f with no store between could differ.
+    const auto initial_value = [&global_variable](const typet &type) {
+      return symbol_exprt{
+        "lazy_po::initial::" + id2string(global_variable), type};
+    };
 
     if(index_chain_vars.count(global_variable) != 0)
     {
@@ -353,15 +362,16 @@ void lazy_pot::create_read_constraints(
 
           std::optional<symbol_exprt> previous = previous_shared(
             global_variable, read.label, read.num, read.thread, round);
-          if(!previous.has_value())
-            continue; // that branch reads `read = read`, which constrains nothing
+          const exprt from = previous.has_value()
+                               ? exprt{previous.value()}
+                               : exprt{initial_value(read.s_it->ssa_lhs.type())};
 
           implies_exprt constraint{
             exec,
             equal_exprt{
               narrowed_value(global_variable, read.s_it->ssa_lhs),
               typecast_exprt::conditional_cast(
-                previous.value(),
+                from,
                 narrowed_type(global_variable, read.s_it->ssa_lhs.type()))}};
           equation.constraint(
             constraint,
@@ -389,7 +399,11 @@ void lazy_pot::create_read_constraints(
             temp_constraint};
         }
         else {
-          temp_constraint = if_exprt{exec, read_value, temp_constraint};
+          temp_constraint = if_exprt{
+            exec,
+            typecast_exprt::conditional_cast(
+              initial_value(read.s_it->ssa_lhs.type()), read_type),
+            temp_constraint};
         }
       }
       equal_exprt final_constraint{read_value, temp_constraint};
