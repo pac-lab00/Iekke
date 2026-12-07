@@ -164,22 +164,13 @@ static optionalt<std::string> assumption_variable(
     return {};
   if(next.function_id != step.function_id)
     return {};
-  irep_idt identifier = to_symbol_expr(step.full_lhs).get_identifier();
-  // the fall-through path from the assignment to the next step
-  auto pc = std::next(step.pc);
-  // A declaration with the call as initialiser, `int n = f();`, assigns the
-  // call's return value temporary first, then the variable from it.
-  if(
-    pc != next.pc && pc->is_assign() && pc->assign_rhs() == step.full_lhs &&
-    pc->assign_lhs().id() == ID_symbol)
-  {
-    identifier = to_symbol_expr(pc->assign_lhs()).get_identifier();
-    ++pc;
-  }
+  const irep_idt &identifier = to_symbol_expr(step.full_lhs).get_identifier();
   const symbolt *symbol;
   if(ns.lookup(identifier, symbol) || symbol->base_name.empty())
     return {};
-  for(; pc != next.pc; ++pc)
+  // the fall-through path from the assignment to the next step
+  auto pc = step.pc;
+  for(++pc; pc != next.pc; ++pc)
   {
     if(
       pc->is_end_function() || pc->is_goto() || pc->is_function_call() ||
