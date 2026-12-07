@@ -41,6 +41,13 @@ public:
   }
   bool is_in_conflict(literalt) const override;
 
+  // The clauses added from now on are the reduction suffix: Mallob solvers
+  // that do not take the reduction role skip them (MALLOB_POR_FROM_CLAUSE).
+  void mark_suffix()
+  {
+    por_from = (long)clauses_sent;
+  }
+
 protected:
   resultt do_prop_solve() override;
 
@@ -53,6 +60,8 @@ protected:
   std::string dir;
   int server_pid = -1;
   int revision = 0;
+  std::size_t clauses_sent = 0;
+  long por_from = -1;
 };
 
 #endif // CPROVER_SOLVERS_SAT_SATCHECK_MALLOB_H

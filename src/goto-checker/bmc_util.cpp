@@ -13,6 +13,8 @@ Author: Daniel Kroening, Peter Schrammel
 #include <algorithm>
 #include <string>
 #include "bmc_util.h"
+
+#include <solvers/sat/satcheck_mallob.h>
 #include <util/pointer_expr.h>
 #include <functional>
 #include <unordered_set>
@@ -226,6 +228,28 @@ void mark_por_variables(
   propt &prop,
   message_handlert &message_handler)
 {
+  // IEKKE_VARMAP=file: write "var symbol bit" for every SAT variable that
+  // carries a program symbol (conflict-heat measurement; changes nothing)
+  if(const char *vm = getenv("IEKKE_VARMAP"))
+  {
+    if(auto *bb = dynamic_cast<boolbvt *>(&decision_procedure))
+    {
+      std::ofstream out(vm);
+      for(const auto &m : bb->get_map().get_mapping())
+      {
+        std::size_t bit = 0;
+        for(const auto &l : m.second.literal_map)
+        {
+          if(!l.is_constant())
+            out << l.var_no() << ' ' << m.first << ' ' << bit << '\n';
+          ++bit;
+        }
+      }
+      for(const auto &s : bb->get_symbols())
+        if(!s.second.is_constant())
+          out << s.second.var_no() << ' ' << s.first << " b\n";
+    }
+  }
   // LAZYPO_PROBE_CLASSES: label clock bits and read-from choices for the
   // solver's statistics (measurement only, branching unchanged)
   if(getenv("LAZYPO_PROBE_CLASSES") != nullptr)
@@ -1187,7 +1211,10 @@ void run_property_decider(
     INVARIANT(pcs != nullptr, "IEKKE_POR_LAST needs a propositional solver");
     symex_target_equationt *eq = por_last_equation;
     decision_proceduret *dp = &property_decider.get_decision_procedure();
-    pcs->after_post_process = [eq, dp]() {
+    propt *p = &property_decider.get_solver()->prop();
+    pcs->after_post_process = [eq, dp, p]() {
+      if(auto *m = dynamic_cast<satcheck_mallobt *>(p))
+        m->mark_suffix();
       eq->convert_canonical_constraints(*dp);
     };
     por_last_equation = nullptr;

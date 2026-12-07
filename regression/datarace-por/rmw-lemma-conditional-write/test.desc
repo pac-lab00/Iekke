@@ -1,0 +1,12 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock auto --unwind 2 --cadical
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+--
+Run with IEKKE_RMW=lemma: a write that executes only on a condition
+(a CAS that may not write) does not make an atomic read-modify-write.
+Both threads may read the same write; the lemma must not forbid it.
+Without the same-guard condition the answer turns SUCCESSFUL.

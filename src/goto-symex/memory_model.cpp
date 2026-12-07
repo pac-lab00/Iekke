@@ -355,6 +355,57 @@ void memory_model_baset::read_from(symex_target_equationt &equation)
     std::cerr << "IEKKE_CORR read pairs " << pairs << " lemmas " << lemmas
               << (emit ? " emitted" : " counted") << "\n";
   }
+  // IEKKE_RMW=probe|lemma: two atomic read-modify-write steps never read the
+  // same write (the second one would see the first one's write). An RMW
+  // read is a read with a write to the same object in the same atomic
+  // section after it and with the same guard (lock acquisition,
+  // test-and-set; a CAS writing only on success is excluded). Clause per
+  // write w and RMW reads r1 != r2: not rf(r1,w) or not rf(r2,w).
+  // Proof: iekke-proofs/rmw_lemma_proof.md. "probe" only counts.
+  if(const char *rmw = getenv("IEKKE_RMW"))
+  {
+    const bool emit = std::string(rmw) == "lemma";
+    std::size_t rmw_reads = 0, lemmas = 0;
+    const char *cap_env = getenv("IEKKE_RMW_CAP");
+    const std::size_t rmw_cap =
+      cap_env != nullptr ? std::stoul(cap_env) : 200000;
+    for(const auto &address : address_map)
+    {
+      std::vector<event_it> rs;
+      for(const auto &r : address.second.reads)
+        for(const auto &w : address.second.writes)
+          if(
+            is_apo(r, w) && r->source.thread_nr == w->source.thread_nr &&
+            numbering[r] < numbering[w] && r->guard == w->guard)
+          {
+            rs.push_back(r);
+            break;
+          }
+      rmw_reads += rs.size();
+      for(const auto &w : address.second.writes)
+        for(std::size_t i = 0; i < rs.size(); ++i)
+        {
+          const auto s1 = choice_symbols.find({rs[i], w});
+          if(s1 == choice_symbols.end())
+            continue;
+          for(std::size_t j = i + 1; j < rs.size(); ++j)
+          {
+            const auto s2 = choice_symbols.find({rs[j], w});
+            if(s2 == choice_symbols.end())
+              continue;
+            ++lemmas;
+            if(emit && lemmas <= rmw_cap)
+              add_constraint(
+                equation,
+                or_exprt{not_exprt{s1->second}, not_exprt{s2->second}},
+                "rmw lemma",
+                rs[j]->source);
+          }
+        }
+    }
+    std::cerr << "IEKKE_RMW rmw reads " << rmw_reads << " lemmas " << lemmas
+              << (emit ? " emitted" : " counted") << "\n";
+  }
   // LAZYPO_RF_STATS: read-from candidates and how many the pruning removed
   if(getenv("LAZYPO_RF_STATS") != nullptr)
     std::cout << "Read-from candidates: " << rf_stats().candidates

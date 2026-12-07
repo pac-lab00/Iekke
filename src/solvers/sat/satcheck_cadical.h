@@ -50,6 +50,7 @@ protected:
   CaDiCaL::Solver * solver;
 
   bvt assumptions;
+  bool zone_pending = false;
 };
 
 #endif // CPROVER_SOLVERS_SAT_SATCHECK_CADICAL_H

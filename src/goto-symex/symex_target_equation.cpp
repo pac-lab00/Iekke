@@ -543,6 +543,7 @@ bool symex_target_equationt::split_suffix(const SSA_stept &step) const
   static const bool mm = getenv("IEKKE_MM_SPLIT") != nullptr;
   return is_por_constraint(step) || step.comment == "cs-reduction constraint" ||
          step.comment == "hb lemma" || step.comment == "corr lemma" ||
+      step.comment == "rmw lemma" ||
          (mm && memory_model_steps.count(&step) != 0);
 }
 
@@ -611,7 +612,8 @@ void symex_target_equationt::convert_canonical_constraints(
     set_clause_key(step);
     const bool cs_step = step.comment == "cs-reduction constraint";
     const bool lemma_step =
-      step.comment == "hb lemma" || step.comment == "corr lemma";
+      step.comment == "hb lemma" || step.comment == "corr lemma" ||
+      step.comment == "rmw lemma";
     if((cs_step ? 1 : lemma_step ? 2 : 0) != pass)
     {
       ++step_index;

@@ -52,6 +52,12 @@ void satcheck_mallobt::start()
   if(mkdtemp(tmpl) == nullptr)
     throw analysis_exceptiont("mallob: cannot create a directory");
   dir = std::string(tmpl) + "/api";
+  if(por_from >= 0)
+  {
+    setenv("MALLOB_POR_FROM_CLAUSE", std::to_string(por_from).c_str(), 1);
+    log.status() << "mallob: reduction suffix from clause " << por_from
+                 << messaget::eom;
+  }
   server_pid = fork();
   if(server_pid == 0)
   {
@@ -132,8 +138,10 @@ void satcheck_mallobt::lcnf(const bvt &bv)
     pending.push_back(1);
     pending.push_back(0);
     pending.push_back(-1);
+    ++clauses_sent;
   }
   pending.push_back(0);
+  ++clauses_sent;
   clause_counter++;
 }
 

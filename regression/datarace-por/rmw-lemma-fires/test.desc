@@ -1,0 +1,10 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock auto --unwind 2 --cadical
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+--
+Run with IEKKE_RMW=lemma: two atomic increments never read the same
+write; the lemma fires (IEKKE_RMW lemmas > 0) and the answer stays.
