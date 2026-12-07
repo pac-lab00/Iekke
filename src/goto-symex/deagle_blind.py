@@ -17,6 +17,7 @@
 # concretely; a violation observed there is reported as FALSE.
 import datetime
 import hashlib
+import json
 import os
 import re
 import signal
@@ -92,6 +93,23 @@ POR_MIN_ROUNDS = 7
 SUGGEST_CAP = 1024
 SUGGEST_SLICE = 60.0
 SUGGEST_TIMEOUT = 30.0
+
+# Off in the default configuration. On: before everything else, the bounds
+# boundfinder.py (next to this file) proposes from the program's text: each
+# loop at the iterations its code gives (a constant bound, a creation loop's
+# thread count, a small number for a retry loop), rounds from the threads and
+# their contention. Its two best candidates are tried, each for at most
+# BOUND_FINDER_SLICE: the bugs it found in its study needed 60-105 s on this
+# machine's speed at its bounds (119-209 s on machines half as fast). A
+# candidate without per-loop limits is skipped: the program then has no loops,
+# and the first bounds of the schedule cover its rounds (2 to 4). Like
+# --unwind-suggest, it reads the code and never the file name, and only a
+# violation it finds is an answer. The time it takes does not count against
+# STOP_AFTER and STOP_CUT, so the schedule keeps its own share of the search.
+BOUND_FINDER = False
+BOUND_FINDER_CANDIDATES = 2
+BOUND_FINDER_SLICE = 120.0
+BOUND_FINDER_TIMEOUT = 30.0
 
 # An array allocated with a non-constant number of elements n gets a constant
 # number K, under the condition n <= K (--dynamic-array-bound): field
@@ -324,6 +342,38 @@ def loop_bounds(left):
     return loops
 
 
+def finder_bounds(left):
+    """[(unwind, rounds, "--unwindset ...")] from boundfinder.py, its best
+    BOUND_FINDER_CANDIDATES with per-loop limits; [] if it gives none in
+    time."""
+    global current
+    prop = [p for p in ("unreach-call", "no-data-race", "no-overflow",
+                        "valid-memsafety") if p + ".prp" in property_path]
+    here = os.path.dirname(os.path.abspath(__file__))
+    current = subprocess.Popen(
+        [sys.executable, "-m", "boundfinder", program_path, prop[0],
+         "--iekke", "./iekke_exe", "--json"] + ([data_model] if data_model else []),
+        env=dict(os.environ, PYTHONPATH=here), stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL, text=True, errors="replace",
+        start_new_session=True)
+    try:
+        out, _ = current.communicate(
+            timeout=max(0.01, min(BOUND_FINDER_TIMEOUT, left)))
+    except subprocess.TimeoutExpired:
+        kill_bound(current)
+        current.communicate()
+        out = ""
+    current = None
+    try:
+        found = json.loads(out)["candidates"][:BOUND_FINDER_CANDIDATES]
+    except (ValueError, KeyError, TypeError):
+        print("bound finder: no candidates")
+        return []
+    print("bound finder: %d candidates" % len(found))
+    return [(c["unwind"], c["rounds"], "--unwindset " + c["unwindset"])
+            for c in found if c["unwindset"]]
+
+
 def on_signal(signum, frame):
     # The bound's group is no longer ours, so a signal that ends the wrapper
     # would not reach it. Pass it on before going.
@@ -419,11 +469,23 @@ bounded_safe = None
 # race within the first K rounds ends an execution prefix of K rounds, which
 # the earlier bound already covered.
 safe_rounds = {}
+# The --unwindset of the bound finder's candidates, and the time spent on them
+# (the stop rule leaves it out).
+finder_extras = set()
+finder_time = 0.0
 
 def bounds():
     """The bounds in the order they are tried. The loop limits are asked for
     only once the reduced program has had its try, so that a slow suggestion
     does not delay the first bound."""
+    global finder_time
+    if BOUND_FINDER:
+        asked = time.time()
+        candidates = finder_bounds(BUDGET - (time.time() - started))
+        finder_time += time.time() - asked
+        for bound in candidates:
+            finder_extras.add(bound[2])
+            yield bound
     yield REDUCED
     loops = loop_bounds(BUDGET - (time.time() - started))
     if any(limit for _, limit in loops):
@@ -1040,12 +1102,15 @@ for unwind, rounds, extra in bounds():
     left = BUDGET - (time.time() - started)
     if left <= MIN_SLICE + (GUARD_RESERVE if bounded_safe is None else 0):
         break
-    if (bounded_safe is not None or PROVABLE) and time.time() - started >= STOP_AFTER:
+    if ((bounded_safe is not None or PROVABLE)
+            and time.time() - started - finder_time >= STOP_AFTER):
         print("stop rule: a safe answer is held and %.0fs have passed" % STOP_AFTER)
         break
 
-    slice_ = min(left, SLICE if not extra else
+    slice_ = min(left, BOUND_FINDER_SLICE if extra in finder_extras else
+                 SLICE if not extra else
                  SUGGEST_SLICE if extra.startswith("--unwindset") else REDUCED_SLICE)
+    bound_started = time.time()
     bound_flags = ARRAY_RF_BYTES + ENCODING_FLAGS
     if "valid-memsafety.prp" not in property_path:
         bound_flags += "--dynamic-array-bound %d " % array_bound(unwind)
@@ -1066,7 +1131,7 @@ for unwind, rounds, extra in bounds():
                                stderr=subprocess.STDOUT, text=True,
                                errors="replace", start_new_session=True)
     deadline = time.time() + slice_
-    stop_at = (started + STOP_CUT if bounded_safe is not None or PROVABLE
+    stop_at = (started + finder_time + STOP_CUT if bounded_safe is not None or PROVABLE
                else float("inf"))
     out = None
     stop = None
@@ -1091,6 +1156,8 @@ for unwind, rounds, extra in bounds():
                 current.communicate()
                 break
     current = None
+    if extra in finder_extras:
+        finder_time += time.time() - bound_started
     if stop:
         print("  -> %s" % stop)
         if stop == "stop rule":
