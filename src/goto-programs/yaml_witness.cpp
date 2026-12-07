@@ -166,7 +166,14 @@ static optionalt<std::string> assumption_variable(
     return {};
   const irep_idt &identifier = to_symbol_expr(step.full_lhs).get_identifier();
   const symbolt *symbol;
-  if(ns.lookup(identifier, symbol) || symbol->base_name.empty())
+  // Only a variable with static lifetime: Dartagnan resolves the variable of
+  // an assumption to a memory object and the stores to it, a local it keeps
+  // in a register has neither, and it reads the assumption as false
+  // (order-flag-before-result and cta-rate-limit-guard: confirmed with the
+  // function_return waypoint, rejected with "offset == 994"/"u == ...").
+  if(
+    ns.lookup(identifier, symbol) || symbol->base_name.empty() ||
+    !symbol->is_static_lifetime)
     return {};
   // the fall-through path from the assignment to the next step
   auto pc = step.pc;
