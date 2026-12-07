@@ -268,7 +268,10 @@ def thread_model(fname, funcs, consts, shared):
     m = re.search(r'\bfor\s*\(', body)
     if not m or len(re.findall(r'\b(for|while)\b', body)) != 1: return None
     a = m.end() - 1; h = match_brace(body, a); head = body[a + 1:h]
-    q = body.index('{', h); e = match_brace(body, q)
+    # a body without braces is not the straight-line block modelled here
+    q = body.find('{', h)
+    if q < 0 or body[h + 1:q].strip(): return None
+    e = match_brace(body, q)
     L = {'kind': 'for', 'head': head, 'cond': head.split(';')[1], 'body': body[q + 1:e]}
     n, _ = iterations(L, fname, funcs, consts, '')
     if n is None: return None
