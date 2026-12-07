@@ -391,6 +391,12 @@ private:
 
   exprt active_at_turn(unsigned thread, unsigned label, std::size_t round);
 
+  /// The object's value before its first write: one symbol per object.
+  symbol_exprt initial_value(const irep_idt &variable, const typet &type) const;
+  /// Whether the write chain of the object starts from initial_value rather
+  /// than from its first write's own value.
+  bool chain_starts_free(const irep_idt &variable) const;
+
   /// returns what it did, for the status line
   std::string create_thread_symmetry(symex_target_equationt &);
   void create_cs_constraint(

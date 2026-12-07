@@ -119,7 +119,10 @@ void lazy_pot::create_read_from_constraints(
   for(const irep_idt &variable : read_from_vars)
   {
     const auto &ws = writes.at(variable);
-    const exprt initial = narrowed_value(variable, ws.front().s_it->ssa_lhs);
+    // the value before any write is the object's initial value, as for the
+    // chain's round-0 element (create_write_constraints)
+    const exprt initial = narrowed_value(
+      variable, initial_value(variable, ws.front().s_it->ssa_lhs.type()));
     for(const auto &rd : reads.at(variable))
     {
       const exprt rd_value = narrowed_value(variable, rd.s_it->ssa_lhs);

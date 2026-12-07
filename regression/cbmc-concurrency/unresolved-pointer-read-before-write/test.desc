@@ -1,0 +1,8 @@
+CORE
+main.c
+--allow-pointer-unsoundness --unwind 2 --rounds 2 --no-por
+^EXIT=10$
+^SIGNAL=0$
+^VERIFICATION FAILED$
+--
+^warning: ignoring

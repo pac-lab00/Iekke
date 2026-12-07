@@ -85,7 +85,11 @@ void lazy_pot::create_write_constraints(
       const unsignedbv_typet idx_type{index_chain_bits.at(global_variable)};
       const auto &ws = this->writes.at(global_variable);
       auto &vals = index_chain_values[global_variable];
-      vals.push_back(narrowed_value(global_variable, initial));
+      vals.push_back(
+        chain_starts_free(global_variable)
+          ? narrowed_value(
+              global_variable, initial_value(global_variable, initial.type()))
+          : narrowed_value(global_variable, initial));
       for(const auto &write : ws)
         vals.push_back(narrowed_value(global_variable, write.s_it->ssa_lhs));
 
@@ -146,17 +150,28 @@ void lazy_pot::create_write_constraints(
     }
 
     // The chain's round-0 element is the object's value before the first
-    // write. Unnarrowed that is the SSA symbol itself; narrowed it has to be a
+    // write: what a read sees when no write has run before it. That is the
+    // object's initial value, initial_value, not the first write's value: an
+    // object that nothing initialises (the failed object p$object behind a
+    // pointer symex could not resolve) and that one thread writes could
+    // otherwise be read by another thread, before that write, as already
+    // holding the written value. Only the thread-activity flags keep the
+    // first write's value, see chain_starts_free.
+    // Unnarrowed the element is that symbol itself; narrowed it has to be a
     // symbol of the slice's type, since the chain is typed symbol_exprt, so
     // name one and tie it to the slice.
-    symbol_exprt sentinel = initial;
-    exprt previous = initial;
+    const exprt before_first = chain_starts_free(global_variable)
+                                 ? exprt{initial_value(
+                                     global_variable, initial.type())}
+                                 : exprt{initial};
+    symbol_exprt sentinel = to_symbol_expr(before_first);
+    exprt previous = before_first;
     if(narrowings.count(global_variable) != 0)
     {
       sentinel = symbol_exprt{
         id2string(initial.get_identifier()) + "_T0_L0_R0", chain_type};
       equation.constraint(
-        equal_exprt{sentinel, narrowed_value(global_variable, initial)},
+        equal_exprt{sentinel, narrowed_value(global_variable, before_first)},
         "write constraint " + id2string(global_variable),
         this->writes.at(global_variable).front().s_it->source);
       previous = sentinel;
@@ -250,9 +265,8 @@ void lazy_pot::create_read_constraints(
     // initialises, such as the failed object behind a pointer symex could not
     // resolve (p$object), has no initial write, and a read of it was left
     // free: two reads of p->f with no store between could differ.
-    const auto initial_value = [&global_variable](const typet &type) {
-      return symbol_exprt{
-        "lazy_po::initial::" + id2string(global_variable), type};
+    const auto initial_value = [this, &global_variable](const typet &type) {
+      return this->initial_value(global_variable, type);
     };
 
     if(index_chain_vars.count(global_variable) != 0)
@@ -445,6 +459,24 @@ std::optional<symbol_exprt> lazy_pot::previous_shared(
   if(label > v.front().label || (label <= v.front().label && num > v.front().num))
     return std::nullopt;
   return v.front().symbol;
+}
+
+symbol_exprt
+lazy_pot::initial_value(const irep_idt &variable, const typet &type) const
+{
+  return symbol_exprt{"lazy_po::initial::" + id2string(variable), type};
+}
+
+bool lazy_pot::chain_starts_free(const irep_idt &variable) const
+{
+  // __CPROVER_active_thread_T<t> is not a program object: its first write is
+  // the one handling_active_threads puts at the first step of the trace, and
+  // that write *is* its initial value (true for thread 0, false for the
+  // others). active_at_turn reads the flag at round 0 (before any write of
+  // round 1) through the chain's round-0 element, so that element must stay
+  // equal to it; a free value there lets every thread be active before it is
+  // created.
+  return !has_prefix(id2string(variable), "__CPROVER_active_thread_");
 }
 
 exprt lazy_pot::active_at_turn(
