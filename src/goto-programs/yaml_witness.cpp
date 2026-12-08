@@ -542,12 +542,18 @@ bool yaml_violation_content(
       });
   }
 
-  // Only the threads of the violation and the threads that created them are
-  // registered. The time a spawn gets in the trace is not precise (it has no
-  // clock of its own), so another thread's creation could be placed before
-  // one it in fact follows, and a witness that demands that order describes
-  // no execution; such a thread is left unnamed, which the format allows. A
-  // creator is registered before what it creates.
+  // Registered are the threads of the violation and the threads that
+  // created them, or every thread when main creates them all. The time a
+  // spawn gets in the trace is not precise (it has no clock of its own), so
+  // another thread's creation could be placed before one it in fact follows,
+  // and a witness that demands that order describes no execution; such a
+  // thread is left unnamed, which the format allows. When main creates every thread, all
+  // creations are ordered by main's own program order, so all of them can be
+  // named, and they have to be when the violation needs threads other than
+  // the failing one: pthread-complex/safestack_relacy fails when two of its
+  // three threads pop the same cell, and Dartagnan answered unknown with the
+  // failing thread alone named and confirmed with all three. A creator is
+  // registered before what it creates.
   std::vector<bool> needed(registrations.size() + 1, false);
   for(const auto &target : targets)
   {
@@ -556,6 +562,12 @@ bool yaml_violation_content(
     {
       needed[k] = true;
     }
+  }
+  if(std::all_of(
+       registrations.begin(), registrations.end(),
+       [](const waypointt &r) { return r.thread_id == 0; }))
+  {
+    std::fill(needed.begin(), needed.end(), true);
   }
   std::vector<std::size_t> order;
   std::vector<std::size_t> renumbered(registrations.size() + 1, 0);

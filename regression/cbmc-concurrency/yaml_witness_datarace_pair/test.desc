@@ -4,7 +4,7 @@ thread-join-counter-outer-race-4.i
 ^EXIT=10$
 ^SIGNAL=0$
 ^VERIFICATION FAILED$
-^- segment: \[{waypoint: {type: .target., action: .follow., location: {file_name: .thread-join-counter-outer-race-4.i., line: 715}, thread_id: 0}}, {waypoint: {type: .target., action: .follow., location: {file_name: .thread-join-counter-outer-race-4.i., line: 692}, thread_id: 1}}\]$
+^- segment: \[{waypoint: {type: .target., action: .follow., location: {file_name: .thread-join-counter-outer-race-4.i., line: 715}, thread_id: 0}}, {waypoint: {type: .target., action: .follow., location: {file_name: .thread-join-counter-outer-race-4.i., line: 692}, thread_id: [12]}}\]$
 --
 ^VERIFICATION SUCCESSFUL$
 line: 695}
@@ -18,3 +18,5 @@ the write of `threads_alive` on line 695, which is no race. The two accesses
 kept in the trace must be those of the pairing that failed the assertion, on
 one object. The file keeps its benchmark name: the model the solver finds,
 and with it the free symbols, changes with it.
+Main creates both threads in a loop, so both creations are named (k-th
+creation = thread k), and the writer is whichever the solver picks.
