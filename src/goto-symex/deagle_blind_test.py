@@ -722,4 +722,52 @@ for on, mode in ((True, "safe"), (True, "fail"), (False, "fail")):
         print("ok   finder on=%s %s: %s" % (on, mode, "bounds as proposed" if on
                                             else "never run by default"))
 
+# Case "finder skip": the second candidate is tried only when the first ended
+# safe (bf1207: it never found a violation after the first timed out). The
+# first candidate here runs 10 s; with a 2 s slice it times out ("slow") and
+# the second is skipped, otherwise ("safe") the second is tried.
+FINDER2 = r"""import json
+print(json.dumps({"candidates": [
+    {"unwindset": "main.0:5", "unwind": 2, "rounds": 3},
+    {"unwindset": "main.0:6", "unwind": 2, "rounds": 2}]}))
+"""
+FINDER2_TOOL = r"""#!/usr/bin/env python3
+import sys, time
+if "--static-race-check" in sys.argv or "--unwind-suggest" in sys.argv:
+    sys.exit(0)
+with open("args", "a") as f:
+    f.write(" ".join(sys.argv[1:]) + "\n")
+if "main.0:5" in sys.argv and open("mode").read() == "slow":
+    time.sleep(10)
+print("VERIFICATION SUCCESSFUL")
+"""
+for mode in ("slow", "safe"):
+    d = tempfile.mkdtemp(prefix="deagle_blind_test_")
+    wrapper = os.path.join(d, "deagle_blind.py")
+    with open(wrapper, "w") as f:
+        f.write(src.replace("\nBOUND_FINDER = False\n", "\nBOUND_FINDER = True\n")
+                   .replace("\nBOUND_FINDER_SLICE = 120.0\n", "\nBOUND_FINDER_SLICE = 2.0\n"))
+    with open(os.path.join(d, "boundfinder.py"), "w") as f:
+        f.write(FINDER2)
+    with open(os.path.join(d, "iekke_exe"), "w") as f:
+        f.write(FINDER2_TOOL)
+    os.chmod(os.path.join(d, "iekke_exe"), 0o755)
+    with open(os.path.join(d, "mode"), "w") as f:
+        f.write(mode)
+    p = subprocess.run([sys.executable, wrapper, "unreach-call.prp", "prog.c"], cwd=d,
+                       env=dict(os.environ, DEAGLE_BUDGET="200", DEAGLE_STOP="2",
+                                DEAGLE_GUARD="0"),
+                       capture_output=True, text=True)
+    calls = open(os.path.join(d, "args")).read().splitlines() \
+        if os.path.exists(os.path.join(d, "args")) else []
+    second = any("main.0:6" in a for a in calls)
+    first = bool(calls) and "--unwindset main.0:5" in calls[0]
+    if not first or second != (mode == "safe") or len(calls) < 2:
+        print("FAIL finder skip %s: second candidate tried=%s, calls %r"
+              % (mode, second, [a[:80] for a in calls[:3]]))
+        ok = False
+    else:
+        print("ok   finder skip %s: second candidate %s"
+              % (mode, "tried" if second else "skipped"))
+
 sys.exit(0 if ok else 1)

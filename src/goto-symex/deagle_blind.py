@@ -106,6 +106,11 @@ SUGGEST_TIMEOUT = 30.0
 # --unwind-suggest, it reads the code and never the file name, and only a
 # violation it finds is an answer. The time it takes does not count against
 # STOP_AFTER and STOP_CUT, so the schedule keeps its own share of the search.
+# The second candidate is tried only when the first ended safe: in the
+# cluster run of 2026-12-08 (bf1207, 1422 tasks with candidates per arm) the
+# second found a violation 13 times, every time after the first was safe, and
+# never after the first timed out (268 and 269 tasks), ran out of memory or
+# gave no verdict; there it only cost its slice before the schedule.
 BOUND_FINDER = False
 BOUND_FINDER_CANDIDATES = 2
 BOUND_FINDER_SLICE = 120.0
@@ -474,19 +479,23 @@ safe_rounds = {}
 # (the stop rule leaves it out).
 finder_extras = set()
 finder_time = 0.0
+finder_phase = False    # the bound being tried is one of the candidates
+finder_failed = False   # a candidate ended other than safe: skip the rest
 
 def bounds():
     """The bounds in the order they are tried. The loop limits are asked for
     only once the reduced program has had its try, so that a slow suggestion
     does not delay the first bound."""
-    global finder_time
+    global finder_time, finder_phase
     if BOUND_FINDER:
         asked = time.time()
         candidates = finder_bounds(BUDGET - (time.time() - started))
         finder_time += time.time() - asked
+        finder_phase = True
         for bound in candidates:
             finder_extras.add(bound)
             yield bound
+        finder_phase = False
     yield REDUCED
     loops = loop_bounds(BUDGET - (time.time() - started))
     if any(limit for _, limit in loops):
@@ -1107,6 +1116,10 @@ for unwind, rounds, extra in bounds():
             and time.time() - started - finder_time >= STOP_AFTER):
         print("stop rule: a safe answer is held and %.0fs have passed" % STOP_AFTER)
         break
+    if finder_phase and finder_failed:
+        print("skip unwind=%d rounds=%d %s(the previous candidate was not safe)"
+              % (unwind, rounds, extra + " " if extra else ""))
+        continue
 
     slice_ = min(left, BOUND_FINDER_SLICE if (unwind, rounds, extra) in finder_extras else
                  SLICE if not extra else
@@ -1159,6 +1172,8 @@ for unwind, rounds, extra in bounds():
     current = None
     if (unwind, rounds, extra) in finder_extras:
         finder_time += time.time() - bound_started
+    if finder_phase:
+        finder_failed = finder_failed or stop is not None or verdict_of(out) != "SUCCESSFUL"
     if stop:
         print("  -> %s" % stop)
         if stop == "stop rule":
