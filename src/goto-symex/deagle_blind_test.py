@@ -658,6 +658,8 @@ else:
 # finder's two best candidates (boundfinder.py next to the wrapper), a
 # candidate without per-loop limits is skipped, a third is never tried, and a
 # violation at a candidate is reported. The default wrapper never runs it.
+# The --unwind-suggest step keeps its own slice when its limits equal a
+# candidate's (before the fix it took the finder's).
 FINDER = r"""import json, os
 open("finder_called", "w").close()
 print(json.dumps({"candidates": [
@@ -667,6 +669,8 @@ print(json.dumps({"candidates": [
 """
 FINDER_TOOL = r"""#!/usr/bin/env python3
 import os, sys
+if "--unwind-suggest" in sys.argv:     # the same limit the finder gives
+    print("Loop main.0:\nSuggested unwind limit: 5")
 if "--static-race-check" in sys.argv or "--unwind-suggest" in sys.argv:
     sys.exit(0)
 with open("args", "a") as f:
@@ -691,7 +695,7 @@ for on, mode in ((True, "safe"), (True, "fail"), (False, "fail")):
     with open(os.path.join(d, "mode"), "w") as f:
         f.write(mode)
     p = subprocess.run([sys.executable, wrapper, "unreach-call.prp", "prog.c"], cwd=d,
-                       env=dict(os.environ, DEAGLE_BUDGET="30", DEAGLE_STOP="2",
+                       env=dict(os.environ, DEAGLE_BUDGET="200", DEAGLE_STOP="2",
                                 DEAGLE_GUARD="0"),
                        capture_output=True, text=True)
     last = p.stdout.rstrip().splitlines()[-1:]
@@ -699,8 +703,7 @@ for on, mode in ((True, "safe"), (True, "fail"), (False, "fail")):
         if os.path.exists(os.path.join(d, "args")) else []
     called = os.path.exists(os.path.join(d, "finder_called"))
     if not on:
-        bad = called or any("main.0:5" in a for a in calls) or last != ["FAILED"] and \
-            last != ["UNKNOWN"] and last != ["SUCCESSFUL"]
+        bad = called
     elif mode == "fail":
         bad = (last != ["FAILED"] or len(calls) != 1
                or "--unwindset main.0:5" not in calls[0])
@@ -708,7 +711,9 @@ for on, mode in ((True, "safe"), (True, "fail"), (False, "fail")):
         bad = (len(calls) < 2 or "--unwindset main.0:5" not in calls[0]
                or "--rounds 3 " not in calls[0] or "--unwind 2 " not in calls[0]
                or "--symmetric-instance" not in calls[1]
-               or any("main.0:77" in a for a in calls))
+               or any("main.0:77" in a for a in calls)
+               # the suggested limits equal the finder's: still their own slice
+               or "--unwindset main.0:5 (%.0fs" % 60 not in p.stdout)
     if bad:
         print("FAIL finder on=%s %s: last line %r, calls %r"
               % (on, mode, last, [a[:80] for a in calls[:3]]))

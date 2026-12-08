@@ -469,7 +469,8 @@ bounded_safe = None
 # race within the first K rounds ends an execution prefix of K rounds, which
 # the earlier bound already covered.
 safe_rounds = {}
-# The --unwindset of the bound finder's candidates, and the time spent on them
+# The bound finder's candidates (whole bounds: --unwind-suggest may give the
+# same --unwindset), and the time spent on them
 # (the stop rule leaves it out).
 finder_extras = set()
 finder_time = 0.0
@@ -484,7 +485,7 @@ def bounds():
         candidates = finder_bounds(BUDGET - (time.time() - started))
         finder_time += time.time() - asked
         for bound in candidates:
-            finder_extras.add(bound[2])
+            finder_extras.add(bound)
             yield bound
     yield REDUCED
     loops = loop_bounds(BUDGET - (time.time() - started))
@@ -1107,7 +1108,7 @@ for unwind, rounds, extra in bounds():
         print("stop rule: a safe answer is held and %.0fs have passed" % STOP_AFTER)
         break
 
-    slice_ = min(left, BOUND_FINDER_SLICE if extra in finder_extras else
+    slice_ = min(left, BOUND_FINDER_SLICE if (unwind, rounds, extra) in finder_extras else
                  SLICE if not extra else
                  SUGGEST_SLICE if extra.startswith("--unwindset") else REDUCED_SLICE)
     bound_started = time.time()
@@ -1156,7 +1157,7 @@ for unwind, rounds, extra in bounds():
                 current.communicate()
                 break
     current = None
-    if extra in finder_extras:
+    if (unwind, rounds, extra) in finder_extras:
         finder_time += time.time() - bound_started
     if stop:
         print("  -> %s" % stop)
