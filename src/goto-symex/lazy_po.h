@@ -4,6 +4,7 @@
 #ifndef CPROVER_GOTO_SYMEX_lazy_po_H
 #define CPROVER_GOTO_SYMEX_lazy_po_H
 
+#include <unordered_set>
 #include "round_bound.h"
 #include "symex_target_equation.h"
 
@@ -396,6 +397,9 @@ private:
   /// Whether the write chain of the object starts from initial_value rather
   /// than from its first write's own value.
   bool chain_starts_free(const irep_idt &variable) const;
+  /// Objects whose first write no read can precede: see chain_starts_free.
+  std::unordered_set<irep_idt> chain_from_first_write;
+  void find_chains_from_first_write(const symex_target_equationt &equation);
 
   /// returns what it did, for the status line
   std::string create_thread_symmetry(symex_target_equationt &);

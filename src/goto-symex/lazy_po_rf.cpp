@@ -120,9 +120,14 @@ void lazy_pot::create_read_from_constraints(
   {
     const auto &ws = writes.at(variable);
     // the value before any write is the object's initial value, as for the
-    // chain's round-0 element (create_write_constraints)
+    // chain's round-0 element (create_write_constraints); an object whose
+    // first write no read can precede keeps that write's value there, see
+    // find_chains_from_first_write
     const exprt initial = narrowed_value(
-      variable, initial_value(variable, ws.front().s_it->ssa_lhs.type()));
+      variable,
+      chain_starts_free(variable)
+        ? exprt{initial_value(variable, ws.front().s_it->ssa_lhs.type())}
+        : exprt{ws.front().s_it->ssa_lhs});
     for(const auto &rd : reads.at(variable))
     {
       const exprt rd_value = narrowed_value(variable, rd.s_it->ssa_lhs);

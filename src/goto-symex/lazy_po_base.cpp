@@ -35,6 +35,7 @@
 #include <util/arith_tools.h>
 #include <util/invariant.h>
 #include <util/symbol.h>
+#include <limits>
 
 #include "lazy_po_internal.h"
 
@@ -45,6 +46,7 @@ void lazy_pot::create_write_constraints(
   // are built from it.
   compute_narrowings(equation);
   compute_value_narrowings(equation);
+  find_chains_from_first_write(equation);
   // Every value written fits its narrow type, so every value read does too:
   // say so, and the low bits the read constraints compare fix the whole value.
   for(const auto &vn : value_narrowings)
@@ -476,7 +478,73 @@ bool lazy_pot::chain_starts_free(const irep_idt &variable) const
   // round 1) through the chain's round-0 element, so that element must stay
   // equal to it; a free value there lets every thread be active before it is
   // created.
-  return !has_prefix(id2string(variable), "__CPROVER_active_thread_");
+  if(has_prefix(id2string(variable), "__CPROVER_active_thread_"))
+    return false;
+  return chain_from_first_write.count(variable) == 0;
+}
+
+void lazy_pot::find_chains_from_first_write(
+  const symex_target_equationt &equation)
+{
+  // The round-0 element is what a read sees when no write of the object is
+  // ordered before it. If no read can be, the element's value is never seen,
+  // and starting the chain from the first write's own value (fixed, cheap
+  // for the solver) gives the same executions as starting it from the free
+  // initial_value (3f975a73; deep-fib-atomics u31 r10: 3.6x the SAT time).
+  // No read can precede the first write w0 when
+  //  - w0 is in thread 0 and unconditional (guard true): thread 0 runs it
+  //    whenever it runs anything after it;
+  //  - w0 comes, in thread 0's program order, before thread 0's first
+  //    spawn: before w0 no other thread exists, so no other thread reads;
+  //  - w0 comes before every read of the object by thread 0;
+  //  - w0 is the first write of the object in program order.
+  // Static objects (initialised in __CPROVER_initialize) and locals of main
+  // written before the first pthread_create qualify. The failed object
+  // behind an unresolved pointer (p$object), and anything first written
+  // after a thread is spawned or under a condition, starts free.
+  // Symex records thread 0 entirely before the threads it spawns, so the
+  // order of SSA steps is thread 0's program order.
+  chain_from_first_write.clear();
+  std::unordered_map<const SSA_stept *, std::size_t> position;
+  std::size_t first_spawn = std::numeric_limits<std::size_t>::max();
+  std::size_t index = 0;
+  for(const auto &step : equation.SSA_steps)
+  {
+    if(step.source.thread_nr == 0)
+    {
+      position.emplace(&step, index);
+      if(step.is_spawn() && first_spawn == std::numeric_limits<std::size_t>::max())
+        first_spawn = index;
+    }
+    ++index;
+  }
+  const auto pos = [&position](const shared_event &e) {
+    const auto it = position.find(&*e.s_it);
+    return it == position.end() ? std::numeric_limits<std::size_t>::max()
+                                : it->second;
+  };
+  for(const auto &entry : writes)
+  {
+    if(entry.second.empty())
+      continue;
+    const shared_event &w0 = entry.second.front();
+    if(w0.thread != 0 || !w0.s_it->guard.is_true())
+      continue;
+    const std::size_t p0 = pos(w0);
+    if(p0 >= first_spawn)
+      continue;
+    bool first = true;
+    for(const auto &w : entry.second)
+      if(pos(w) < p0)
+        first = false;
+    const auto r = reads.find(entry.first);
+    if(r != reads.end())
+      for(const auto &rd : r->second)
+        if(rd.thread == 0 && pos(rd) <= p0)
+          first = false;
+    if(first)
+      chain_from_first_write.insert(entry.first);
+  }
 }
 
 exprt lazy_pot::active_at_turn(
