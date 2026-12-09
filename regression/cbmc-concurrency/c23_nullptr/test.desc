@@ -1,0 +1,18 @@
+CORE
+main.c
+
+^EXIT=10$
+^SIGNAL=0$
+^\[main.assertion.1\] line 8 assertion p == nullptr: SUCCESS$
+^\[main.assertion.2\] line 9 assertion !nullptr: SUCCESS$
+^\[main.assertion.3\] line 10 assertion q == 0: SUCCESS$
+^\[main.assertion.4\] line 12 assertion p != nullptr: SUCCESS$
+^\[main.assertion.5\] line 13 assertion sizeof.nullptr. == sizeof.void \*.: SUCCESS$
+^\[main.assertion.6\] line 14 assertion p == nullptr: FAILURE$
+^VERIFICATION FAILED$
+--
+^failed to find symbol
+--
+C23 nullptr, as gcc 15 leaves it in preprocessed files (C23 is its default;
+<stddef.h> has typedef typeof(nullptr) nullptr_t): an undeclared nullptr is
+the null pointer constant ((void *)0).

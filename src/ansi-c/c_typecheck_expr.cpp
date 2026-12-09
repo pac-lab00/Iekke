@@ -835,6 +835,20 @@ void c_typecheck_baset::typecheck_expr_symbol(exprt &expr)
   const symbolt *symbol_ptr;
   if(lookup(identifier, symbol_ptr))
   {
+    // C23 makes 'nullptr' a keyword, a null pointer constant; gcc 15's
+    // <stddef.h> (C23 is its default) has 'typedef typeof(nullptr)
+    // nullptr_t'. Here it is an identifier, so a program that declares its
+    // own 'nullptr' keeps it; an undeclared one is read as ((void *)0), the
+    // same null pointer constant NULL is. Only typeof(nullptr) differs from
+    // C23: it gives void * instead of the distinct nullptr_t.
+    if(expr.get(ID_C_base_name) == "nullptr")
+    {
+      const source_locationt source_location = expr.source_location();
+      expr = typecast_exprt(
+        from_integer(0, signed_int_type()), pointer_type(void_type()));
+      expr.add_source_location() = source_location;
+      return;
+    }
     error().source_location = expr.source_location();
     error() << "failed to find symbol '" << identifier << "'" << eom;
     throw 0;
