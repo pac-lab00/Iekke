@@ -42,6 +42,10 @@ class namespacet;
 class symex_target_equationt;
 struct symex_configt;
 
+/// Loop iterations --fold-prefix runs past the unwinding bound, in total over
+/// the prefix (see symex_goto); beyond them folding ends
+const unsigned max_exact_prefix_iterations = 100000;
+
 /// Rewrite \p rhs (L2) to a constant if the prefix can evaluate it: small
 /// array_of terms are expanded to array literals and the result simplified.
 /// \return true if the result is constant (then \p rhs is replaced)

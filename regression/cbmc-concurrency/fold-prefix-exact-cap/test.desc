@@ -1,0 +1,12 @@
+CORE
+main.c
+--unwind 2 --rounds 2 --no-por --fold-prefix --unwinding-assertions
+^EXIT=10$
+^SIGNAL=0$
+^prefix folding: .* prefix ended: more than 100000 loop iterations in the prefix .*$
+^\[main.unwind.0\] .* FAILURE$
+^VERIFICATION FAILED$
+--
+--
+A deterministic prefix loop that never ends stops at the iteration cap; the
+unwinding bound then applies again and its unwinding assertion fails.

@@ -1,0 +1,13 @@
+CORE
+main.c
+--unwind 21 --rounds 2 --no-por --fold-prefix
+^EXIT=0$
+^SIGNAL=0$
+^prefix folding: .* [1-9][0-9]* symbolic values, .* prefix ended at the first thread creation$
+^VERIFICATION SUCCESSFUL$
+--
+^VERIFICATION FAILED$
+refused
+--
+A symbolic prefix value is flushed with its constraint: the thread sees the
+assumed range of x, not an unconstrained value.

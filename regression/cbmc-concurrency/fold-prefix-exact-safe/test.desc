@@ -1,0 +1,13 @@
+CORE
+main.c
+--unwind 2 --rounds 2 --no-por --fold-prefix --unwinding-assertions
+^EXIT=0$
+^SIGNAL=0$
+^prefix folding: .* prefix ended at the first thread creation$
+^VERIFICATION SUCCESSFUL$
+--
+^VERIFICATION FAILED$
+unwinding assertion
+--
+The prefix loop runs to its exact trip count, so it needs no unwinding
+assertion: the program is proved at --unwind 2 with --unwinding-assertions.

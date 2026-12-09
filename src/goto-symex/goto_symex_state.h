@@ -227,6 +227,10 @@ public:
   /// prefix shared writes not folded (path condition or write condition not
   /// syntactically true): they keep their events
   std::size_t unfolded_prefix_count = 0;
+  /// loop iterations run in the folded prefix (no unwinding bound applies)
+  unsigned exact_prefix_iterations = 0;
+  /// prefix assignments whose value is not constant (kept symbolic)
+  std::size_t symbolic_prefix_values = 0;
   std::string fold_prefix_report;
 
   /// Right-hand sides of small assignments to symbols of this thread, by L2

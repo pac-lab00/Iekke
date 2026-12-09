@@ -599,7 +599,28 @@ void goto_symext::symex_goto(statet &state)
     unsigned &unwind = state.call_stack().top().loop_iterations[loop_id].count;
     unwind++;
 
-    if(should_stop_unwind(state.source, state.call_stack(), unwind))
+    // --fold-prefix: main is alone, the path condition is true and the jump
+    // back is taken for sure, so the next iteration is the only continuation:
+    // run it whatever --unwind says. The loop then leaves at its exact trip
+    // count, with no unwinding assumption or assertion. Past
+    // max_exact_prefix_iterations folding ends and the bound applies again.
+    const bool exact_prefix_iteration = state.fold_prefix &&
+                                        state.guard.is_true() &&
+                                        new_guard.is_true();
+    if(
+      exact_prefix_iteration &&
+      ++state.exact_prefix_iterations > max_exact_prefix_iterations)
+    {
+      end_prefix_folding(
+        state, ns, symex_config,
+        "ended: more than " + std::to_string(max_exact_prefix_iterations) +
+          " loop iterations in the prefix (" +
+          state.source.pc->source_location().as_string() + ")");
+    }
+
+    if(
+      !(exact_prefix_iteration && state.fold_prefix) &&
+      should_stop_unwind(state.source, state.call_stack(), unwind))
     {
       // we break the loop
       loop_bound_exceeded(state, new_guard);

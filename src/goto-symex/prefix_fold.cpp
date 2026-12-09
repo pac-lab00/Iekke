@@ -148,7 +148,9 @@ void end_prefix_folding(
     std::to_string(state.folded_prefix_count) + " shared writes to " +
     std::to_string(state.folded_prefix_writes.size()) +
     " objects folded, " + std::to_string(state.unfolded_prefix_count) +
-    " kept; prefix " + why;
+    " kept, " + std::to_string(state.symbolic_prefix_values) +
+    " symbolic values, " + std::to_string(state.exact_prefix_iterations) +
+    " prefix loop iterations; prefix " + why;
   state.folded_prefix_writes.clear();
   state.folded_prefix_ids.clear();
 }

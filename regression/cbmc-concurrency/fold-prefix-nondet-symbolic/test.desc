@@ -1,0 +1,14 @@
+CORE
+main.c
+--unwind 21 --rounds 2 --no-por --fold-prefix
+^EXIT=10$
+^SIGNAL=0$
+^prefix folding: .* [1-9][0-9]* symbolic values, .* prefix ended at the first thread creation$
+^VERIFICATION FAILED$
+--
+^VERIFICATION SUCCESSFUL$
+refused
+--
+A nondeterministic value in the prefix does not end folding: it is kept
+symbolic and the flush carries it to the thread, so the violation that needs
+x == 5 is still found.

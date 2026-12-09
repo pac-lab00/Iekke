@@ -1,0 +1,14 @@
+CORE
+main.c
+--unwind 2 --rounds 2 --no-por --fold-prefix --datarace --no-assertions
+^EXIT=10$
+^SIGNAL=0$
+^prefix folding: .* 300 prefix loop iterations; prefix ended at the first thread creation$
+^VERIFICATION FAILED$
+--
+^VERIFICATION SUCCESSFUL$
+--
+A setup loop of 300 iterations before the first thread, after a nondet read.
+The race on c needs a[299] == 1, so a loop cut at --unwind 2 hides it (every
+path ends in the unwinding assumption). Folding runs the deterministic loop to
+its exact trip count whatever --unwind says, and the race is found.

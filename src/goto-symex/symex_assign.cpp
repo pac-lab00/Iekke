@@ -288,14 +288,11 @@ void symex_assignt::assign_non_struct_symbol(
     l2_rhs = if_exprt{l2_cond, l2_new, l2_old};
   }
 
+  // --fold-prefix: fold the value where it is constant; a non-constant one
+  // (nondet input, extern value) stays symbolic and is carried by its SSA
+  // name to the flush (see prefix_fold.h)
   if(state.fold_prefix && !fold_prefix_evaluate(l2_rhs, ns))
-  {
-    end_prefix_folding(
-      state, ns, symex_config,
-      "refused at a non-constant value assigned to " +
-        id2string(lhs.get_object_name()) + " (" +
-        state.source.pc->source_location().as_string() + ")");
-  }
+    ++state.symbolic_prefix_values;
 
   assignmentt assignment{lhs, full_lhs, l2_rhs};
 
