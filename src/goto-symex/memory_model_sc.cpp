@@ -471,8 +471,12 @@ void memory_model_sct::check_after_rounds(symex_target_equationt &equation)
   for(auto it = equation.SSA_steps.begin(); it != equation.SSA_steps.end();
       ++it)
   {
-    if(numbering.find(event_it(it)) != numbering.end())
-      last_access[it->source.thread_nr] = event_it(it);
+    // a memory barrier is numbered but has no clock: it is not an access
+    if(it->is_shared_read() || it->is_shared_write() || it->is_spawn())
+    {
+      if(numbering.find(event_it(it)) != numbering.end())
+        last_access[it->source.thread_nr] = event_it(it);
+    }
     else if(it->is_assert())
     {
       const auto last = last_access.find(it->source.thread_nr);

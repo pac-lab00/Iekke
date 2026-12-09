@@ -1,0 +1,15 @@
+CORE
+main.c
+--cbmc-memory-model --round-clock 3 --unwind 2
+^EXIT=10$
+^SIGNAL=0$
+^\[t.assertion.1\] line 9 assertion y != 7: FAILURE$
+^VERIFICATION FAILED$
+--
+^Invariant check failed
+--
+Run with LAZYPO_CHECK_AFTER=1. The thread has no shared access before its
+assertion, only the fence of __sync_synchronize. A fence is numbered among
+the events but has no clock, so taking it as the last clocked access hit
+"clock: Unreachable" (sct-bbuf, 2026-12-09). It is skipped now: the
+assertion has no clocked access before it and is always checked.
