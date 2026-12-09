@@ -1119,7 +1119,12 @@ for unwind, rounds, extra in bounds():
         break
     if ((bounded_safe is not None or PROVABLE)
             and time.time() - started - finder_time >= STOP_AFTER):
-        print("stop rule: a safe answer is held and %.0fs have passed" % STOP_AFTER)
+        # PROVABLE: the proofs get the rest of the budget whether or not a
+        # bound ended safe. The stop rule only ends the search; a TRUE still
+        # needs a proof run (prove()), so the log says which case it is.
+        print("stop rule: %.0fs of bug search have passed, %s; the rest goes to the proofs"
+              % (STOP_AFTER, "a bound ended safe" if bounded_safe is not None
+                 else "no bound ended safe"))
         break
     if finder_phase and finder_failed:
         print("skip unwind=%d rounds=%d %s(the previous candidate was not safe)"

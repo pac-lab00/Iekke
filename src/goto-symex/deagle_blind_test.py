@@ -29,8 +29,13 @@
 # --unwindset (a loop without a suggestion at 3), a FAILED from that step is
 # reported, and so is a SUCCESSFUL from it, as a bounded answer: with every
 # other bound giving no verdict the answer must be SUCCESSFUL.
-# Case "stop": once a SUCCESSFUL is held, the search ends at DEAGLE_STOP
-# seconds, cutting the running bound, and reports it; without one it goes on.
+# Case "stop": the search ends at DEAGLE_STOP seconds, cutting the running
+# bound; the rest of the budget goes to the proof runs, and a bounded
+# SUCCESSFUL is never the answer.
+# Case "stop unsafe": no bound ends safe. The stop rule still fires (the proofs
+# get the time), but its log line must not claim a safe answer is held, and
+# the answer must not be TRUE. Before the fix the line read "a safe answer is
+# held" (ctrace-test, 2026-12-09) although every bound had no verdict.
 # Case "stop cut": a bound running at DEAGLE_STOP may go on until
 # DEAGLE_STOP_CUT, and is cut there.
 # Case "flags" also checks that a bound with the same unwinding as an earlier
@@ -156,6 +161,9 @@ if mode == "safe":
     print("VERIFICATION SUCCESSFUL")
     sys.exit(0)
 if mode == "nothing":
+    sys.exit(0)
+if mode == "slow_nothing":                 # every bound: no verdict after 1 s
+    time.sleep(1)
     sys.exit(0)
 if mode == "late_bug":
     # no verdict for the reduced program, safe at the first bound, the bug at the second
@@ -417,6 +425,19 @@ if not 14 <= took <= 30 or survivors or "stop rule" not in out:
     ok = False
 else:
     print("ok   stop cut: the running bound went on to %.0fs" % took)
+
+t0 = time.time()
+out, pids, survivors = run("slow_nothing", 60, env_extra={"DEAGLE_STOP": "3",
+                                                          "DEAGLE_STOP_CUT": "3"})
+lines = out.strip().splitlines()
+stop_lines = [l for l in lines if l.startswith("stop rule:")]
+if (not stop_lines or "safe answer is held" in out
+        or "no bound ended safe" not in stop_lines[0]
+        or any("SUCCESSFUL" in l for l in lines) or lines[-1] != "UNKNOWN"):
+    print("FAIL stop unsafe: stop line %r, last line %r" % (stop_lines, lines[-1:]))
+    ok = False
+else:
+    print("ok   stop unsafe: %r, answer UNKNOWN" % stop_lines[0])
 
 def official(out, rc):
     """benchexec/tools/iekke.py determine_result, as SV-COMP runs it"""
