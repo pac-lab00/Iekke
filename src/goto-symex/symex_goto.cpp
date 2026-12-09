@@ -26,6 +26,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "goto_symex.h"
 #include "goto_symex_is_constant.h"
 #include "path_storage.h"
+#include "prefix_fold.h"
 
 #include <algorithm>
 #include <map>
@@ -526,6 +527,14 @@ void goto_symext::symex_goto(statet &state)
       new_guard = renamed_guard.get();
       ++path_bound_decisions;
     }
+  }
+
+  if(state.fold_prefix && !new_guard.is_constant())
+  {
+    end_prefix_folding(
+      state, ns, symex_config,
+      "refused at a branch on a non-constant condition (" +
+        state.source.pc->source_location().as_string() + ")");
   }
 
   if(new_guard.is_false())

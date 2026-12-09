@@ -42,6 +42,7 @@ SRC = auto_objects.cpp \
       slice.cpp \
       solver_hardness.cpp \
       ssa_step.cpp \
+      prefix_fold.cpp \
       symex_assign.cpp \
       symex_atomic_section.cpp \
       symex_builtin_functions.cpp \

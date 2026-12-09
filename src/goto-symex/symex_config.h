@@ -83,6 +83,11 @@ struct symex_configt final
   /// and --round-clock only
   bool merge_exclusive_threads;
 
+  /// --fold-prefix: the deterministic code main runs before its first thread
+  /// emits no shared-write events; its final state is written once at the
+  /// first spawn (prefix_fold.h)
+  bool fold_prefix;
+
   /// The thread reductions of the round-robin encoding (merged exclusive
   /// creations, thread-exclusive variables) apply: --rounds or --round-clock.
   /// The memory model then takes a spawn's thread from the spawn step

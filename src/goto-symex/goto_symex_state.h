@@ -217,6 +217,18 @@ public:
 
   std::stack<bool> record_events;
 
+  /// --fold-prefix (prefix_fold.h): true while main is alone and everything
+  /// it computed so far is constant; shared writes then emit no event
+  bool fold_prefix = false;
+  /// objects (L1) whose writes were folded, in first-write order
+  std::vector<ssa_exprt> folded_prefix_writes;
+  std::unordered_set<irep_idt> folded_prefix_ids;
+  std::size_t folded_prefix_count = 0;
+  /// prefix shared writes not folded (path condition or write condition not
+  /// syntactically true): they keep their events
+  std::size_t unfolded_prefix_count = 0;
+  std::string fold_prefix_report;
+
   /// Right-hand sides of small assignments to symbols of this thread, by L2
   /// name: what goto_symext::decide_by_path_bounds sees a guard through.
   /// SSA equalities hold on every path, so one map serves them all.

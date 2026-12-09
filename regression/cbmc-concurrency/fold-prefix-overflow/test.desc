@@ -1,0 +1,12 @@
+CORE
+main.c
+--unwind 21 --rounds 2 --no-por --fold-prefix --signed-overflow-check
+^EXIT=10$
+^SIGNAL=0$
+^prefix folding: .* prefix ended at the first thread creation$
+^\[main.overflow.1\] .* FAILURE$
+^VERIFICATION FAILED$
+--
+^VERIFICATION SUCCESSFUL$
+--
+A signed overflow inside the folded prefix (the tenth y + 5) is still reported.

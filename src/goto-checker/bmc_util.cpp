@@ -557,6 +557,14 @@ void slice(
       msg.statistics() << "thread-aware slicing removed " << removed
                        << " assignments" << messaget::eom;
     }
+    else if(options.get_bool_option("fold-prefix"))
+    {
+      // the folded prefix's assignments nothing reads any more
+      const std::size_t removed = thread_aware_slice(
+        symex_target_equation, symex_target_equation.prefix_end_step);
+      msg.statistics() << "prefix slicing removed " << removed
+                       << " assignments" << messaget::eom;
+    }
     else
     {
       msg.statistics() << "no slicing due to threads" << messaget::eom;

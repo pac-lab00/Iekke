@@ -15,6 +15,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/expr_initializer.h>
 
 #include "expr_skeleton.h"
+#include "prefix_fold.h"
 #include "path_storage.h"
 #include "symex_assign.h"
 
@@ -58,6 +59,8 @@ void goto_symext::symex_start_thread(statet &state)
 
   goto_programt::const_targett thread_target=
     instruction.get_target();
+
+  end_prefix_folding(state, ns, symex_config, "ended at the first thread creation");
 
   const std::size_t current_thread_nr = state.source.thread_nr;
   const exprt creation_guard = state.guard.as_expr();

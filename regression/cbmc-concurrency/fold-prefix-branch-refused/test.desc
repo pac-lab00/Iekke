@@ -1,0 +1,12 @@
+CORE
+main.c
+--unwind 21 --rounds 2 --no-por --fold-prefix
+^EXIT=10$
+^SIGNAL=0$
+^prefix folding: .*; prefix refused at a branch on a non-constant condition .*main.c line 18.*$
+^VERIFICATION FAILED$
+--
+^VERIFICATION SUCCESSFUL$
+--
+A branch on an uninitialised (nondeterministic) local ends folding before the
+path splits; the write x = 2 on one branch is still seen by the thread.

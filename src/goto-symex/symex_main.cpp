@@ -61,6 +61,7 @@ symex_configt::symex_configt(const optionst &options)
     summarise_guards(options.get_bool_option("summarise-guards")),
     infer_alloc_types(options.get_bool_option("infer-alloc-types")),
     merge_exclusive_threads(options.get_bool_option("merge-exclusive-threads")),
+    fold_prefix(options.get_bool_option("fold-prefix")),
     thread_reductions(
       options.get_unsigned_int_option("rounds") > 0 ||
       !options.get_option("round-clock").empty())
@@ -393,6 +394,16 @@ void goto_symext::symex_with_state(
       return;
   }
 
+  if(symex_config.fold_prefix)
+  {
+    if(state.fold_prefix)
+      log.status() << "prefix folding: no thread created, nothing folded"
+                   << log.eom;
+    else
+      log.status() << "prefix folding: " << state.fold_prefix_report
+                   << log.eom;
+  }
+
   // Clients may need to construct a namespace with both the names in
   // the original goto-program and the names generated during symbolic
   // execution, so return the names generated through symbolic execution
@@ -463,6 +474,8 @@ std::unique_ptr<goto_symext::statet> goto_symext::initialize_entry_point_state(
   state->symex_target = &target;
 
   state->run_validation_checks = symex_config.run_validation_checks;
+
+  state->fold_prefix = symex_config.fold_prefix;
 
   // initialize support analyses
   auto emplace_safe_pointers_result =

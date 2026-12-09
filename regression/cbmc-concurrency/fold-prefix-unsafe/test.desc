@@ -1,0 +1,12 @@
+CORE
+main.c
+--unwind 31 --rounds 2 --no-por --fold-prefix
+^EXIT=10$
+^SIGNAL=0$
+^prefix folding: .* prefix ended at the first thread creation$
+^VERIFICATION FAILED$
+--
+^VERIFICATION SUCCESSFUL$
+--
+Folding keeps the writes main makes after its first thread: the thread can
+read a[7] after main overwrites it.

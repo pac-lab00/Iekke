@@ -78,7 +78,9 @@ void collect_reads(const SSA_stept &step, std::unordered_set<irep_idt> &into)
 
 } // namespace
 
-std::size_t thread_aware_slice(symex_target_equationt &equation)
+std::size_t thread_aware_slice(
+  symex_target_equationt &equation,
+  std::size_t removable_end)
 {
   std::vector<SSA_stept *> steps;
   steps.reserve(equation.SSA_steps.size());
@@ -109,7 +111,7 @@ std::size_t thread_aware_slice(symex_target_equationt &equation)
       keep[i] = true; // already gone; do not count it again below
       continue;
     }
-    if(!steps[i]->is_assignment())
+    if(!steps[i]->is_assignment() || i >= removable_end)
     {
       keep[i] = true;
       worklist.push_back(i);

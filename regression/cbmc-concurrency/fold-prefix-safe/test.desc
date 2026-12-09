@@ -1,0 +1,14 @@
+CORE
+main.c
+--unwind 31 --rounds 2 --no-por --fold-prefix
+^EXIT=0$
+^SIGNAL=0$
+^prefix folding: .* prefix ended at the first thread creation$
+^VERIFICATION SUCCESSFUL$
+--
+^VERIFICATION FAILED$
+refused
+--
+The prefix (mutex init loop, a[i] = i, s.x = 3) is deterministic and folded.
+The thread must see the prefix's final state: a version that drops the folded
+writes without emitting the final state reads the initial zeros and fails.

@@ -1150,7 +1150,26 @@ bool goto_symex_statet::l2_thread_write_encoding(
                               : static_cast<exprt>(
                                   and_exprt{guard.as_expr(), shared_write_cond});
 
-  switch(write_is_shared(expr, ns))
+  const write_is_shared_resultt shared = write_is_shared(expr, ns);
+
+  // --fold-prefix: main is alone and the prefix is deterministic; the write
+  // is represented by the one end_prefix_folding emits at the first spawn.
+  // An atomic section means nothing while no other thread exists, so a write
+  // inside one (the library's monolithic stores) folds too.
+  if(
+    shared != write_is_shared_resultt::NOT_SHARED && fold_prefix &&
+    threads.size() <= 1 && guard.is_true() && shared_write_cond.is_true())
+  {
+    const ssa_exprt l1 = remove_level_2(expr);
+    if(folded_prefix_ids.insert(l1.get_identifier()).second)
+      folded_prefix_writes.push_back(l1);
+    ++folded_prefix_count;
+    return false;
+  }
+  if(shared != write_is_shared_resultt::NOT_SHARED && fold_prefix)
+    ++unfolded_prefix_count;
+
+  switch(shared)
   {
   case write_is_shared_resultt::NOT_SHARED:
     return false;

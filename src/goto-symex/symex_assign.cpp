@@ -12,6 +12,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "symex_assign.h"
 
 #include "expr_skeleton.h"
+#include "prefix_fold.h"
 #include "goto_symex_state.h"
 #include <util/arith_tools.h>
 #include <util/byte_operators.h>
@@ -285,6 +286,15 @@ void symex_assignt::assign_non_struct_symbol(
         .get();
     state.record_events.pop();
     l2_rhs = if_exprt{l2_cond, l2_new, l2_old};
+  }
+
+  if(state.fold_prefix && !fold_prefix_evaluate(l2_rhs, ns))
+  {
+    end_prefix_folding(
+      state, ns, symex_config,
+      "refused at a non-constant value assigned to " +
+        id2string(lhs.get_object_name()) + " (" +
+        state.source.pc->source_location().as_string() + ")");
   }
 
   assignmentt assignment{lhs, full_lhs, l2_rhs};

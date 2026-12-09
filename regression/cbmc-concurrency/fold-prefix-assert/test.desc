@@ -1,0 +1,12 @@
+CORE
+main.c
+--unwind 21 --rounds 2 --no-por --fold-prefix
+^EXIT=10$
+^SIGNAL=0$
+^prefix folding: .* prefix ended at the first thread creation$
+^\[main.assertion.1\] .* FAILURE$
+^VERIFICATION FAILED$
+--
+^VERIFICATION SUCCESSFUL$
+--
+An assertion that fails inside the folded prefix is still reported.

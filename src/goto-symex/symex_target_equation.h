@@ -81,6 +81,10 @@ struct oc_labelt
 class symex_target_equationt:public symex_targett
 {
 public:
+  /// --fold-prefix: steps before this index belong to main's folded prefix;
+  /// the prefix slice may remove the unread assignments among them
+  std::size_t prefix_end_step = 0;
+
   explicit symex_target_equationt(message_handlert &message_handler)
     : log(message_handler)
   {

@@ -117,6 +117,10 @@ class symex_target_equationt;
 ///
 /// \param equation: the equation to slice, after lazy_po has run
 /// \return the number of assignments newly marked ignored
-std::size_t thread_aware_slice(symex_target_equationt &equation);
+/// \param removable_end: only assignments before this step index may be
+///   removed (the default: any); --fold-prefix passes the end of the prefix
+std::size_t thread_aware_slice(
+  symex_target_equationt &equation,
+  std::size_t removable_end = static_cast<std::size_t>(-1));
 
 #endif // CPROVER_GOTO_SYMEX_THREAD_AWARE_SLICE_H
