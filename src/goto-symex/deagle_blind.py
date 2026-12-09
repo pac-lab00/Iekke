@@ -145,10 +145,15 @@ ARRAY_RF_BYTES = "--array-rf-bytes "
 # --own-view-reads: a shared read of an object no other thread writes after
 # the first spawn is read from the thread's own view, so constants propagate
 # through it.
+# --fold-prefix: while main is the only thread, its shared writes are folded
+# into one write per object at the first spawn, and a loop there whose test
+# is constant runs to its exact trip count whatever the bound (no unwinding
+# assumption), so a long setup loop no longer cuts every path at small bounds.
+# Exact: before the first spawn there is one interleaving (prefix_fold.h).
 # --index-chain is not passed: it gives fewer clauses, but the solver can be
 # much slower on them.
 ENCODING_FLAGS = ("--summarise-guards --infer-alloc-types --merge-exclusive-threads "
-                  "--own-view-reads ")
+                  "--own-view-reads --fold-prefix ")
 
 # --thread-symmetry is not passed: it can make the solver much slower.
 
