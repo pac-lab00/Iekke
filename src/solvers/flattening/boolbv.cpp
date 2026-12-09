@@ -18,10 +18,13 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/floatbv_expr.h>
 #include <util/magic.h>
 #include <util/mp_arith.h>
+#include <util/namespace.h>
 #include <util/simplify_expr.h>
 #include <util/std_expr.h>
+#include <util/std_types.h>
 #include <util/string2int.h>
 #include <util/string_constant.h>
+#include <util/symbol_table_base.h>
 
 #include <solvers/floatbv/float_utils.h>
 
@@ -577,8 +580,48 @@ bool boolbvt::is_unbounded_array(const typet &type) const
     return true;
 
   if(unbounded_array==unbounded_arrayt::U_AUTO)
-    if(*size_opt > MAX_FLATTENED_ARRAY_SIZE)
-      return true;
+  {
+    if(*size_opt <= MAX_FLATTENED_ARRAY_SIZE)
+      return false;
+    // A struct or union is bit-blasted as a whole, its components included.
+    // If one of its array components also went to the array theory, that
+    // array would have two unrelated representations: the struct's bits
+    // (written by a whole-struct update, e.g. a byte_update lowered element
+    // by element into a 'with', which convert_with_array cannot take) and
+    // the theory's elements (read through the field), which the theory
+    // treats as an independent array. So an array type that is a component
+    // anywhere is flattened like a small one: exact, it only gives up the
+    // array theory for that type.
+    if(!component_array_types.has_value())
+    {
+      component_array_types.emplace();
+      std::vector<const typet *> todo;
+      for(const auto &named_symbol : ns.get_symbol_table().symbols)
+        todo.push_back(&named_symbol.second.type);
+      while(!todo.empty())
+      {
+        const typet &t = *todo.back();
+        todo.pop_back();
+        if(t.id() == ID_struct || t.id() == ID_union)
+        {
+          for(const auto &c : to_struct_union_type(t).components())
+          {
+            const typet *ct = &c.type();
+            while(ct->id() == ID_array)
+            {
+              component_array_types->insert(*ct);
+              ct = &to_array_type(*ct).element_type();
+            }
+            if(ct->id() == ID_struct || ct->id() == ID_union)
+              todo.push_back(ct);
+          }
+        }
+        else if(t.id() == ID_array)
+          todo.push_back(&to_array_type(t).element_type());
+      }
+    }
+    return component_array_types->count(type) == 0;
+  }
 
   return false;
 }

@@ -19,6 +19,8 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/mp_arith.h>
 #include <util/optional.h>
 
+#include <unordered_set>
+
 #include <solvers/lowering/functions.h>
 
 #include "bv_utils.h"
@@ -252,6 +254,11 @@ protected:
 
   // unbounded arrays
   bool is_unbounded_array(const typet &type) const override;
+
+  /// Array types that are a component of a struct or union (U_AUTO only):
+  /// see is_unbounded_array.
+  mutable optionalt<std::unordered_set<typet, irep_hash>>
+    component_array_types;
 
   // quantifier instantiations
   class quantifiert

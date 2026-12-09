@@ -1,0 +1,15 @@
+CORE
+main.c
+
+^EXIT=10$
+^SIGNAL=0$
+^\[main.assertion.1\] line 17 assertion n == 0 .. s.w\[0\] == 32: SUCCESS$
+^\[main.assertion.2\] line 18 assertion s.big\[5\] == 7: SUCCESS$
+^\[main.assertion.3\] line 19 assertion s.big\[5\] == 8: FAILURE$
+^VERIFICATION FAILED$
+--
+^Invariant check failed
+--
+Same as array_component_byte_update on a global: the component big reached
+the array theory as a member of a struct value ("collect_arrays: member with
+struct"). Stock CBMC 6.6.0 crashes the same way with --arrays-uf-always.

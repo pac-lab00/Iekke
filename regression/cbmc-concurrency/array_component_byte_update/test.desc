@@ -1,0 +1,18 @@
+CORE
+main.c
+
+^EXIT=10$
+^SIGNAL=0$
+^\[main.assertion.1\] line 20 assertion n == 0 .. s->w\[0\] == 32: SUCCESS$
+^\[main.assertion.2\] line 21 assertion s->big\[5\] == 7: SUCCESS$
+^\[main.assertion.3\] line 22 assertion n == 0: FAILURE$
+^VERIFICATION FAILED$
+--
+^Invariant check failed
+--
+A memset of symbolic size into a struct is a byte_update lowered element by
+element; the struct component big (over 1000 bits) went to the array theory
+under arrays-uf auto, so its update reached convert_with_array ("called for
+unbounded array", sct-ctrace-test 2026-12-09). Array types that are struct
+components are now flattened. Stock CBMC 6.6.0 crashes the same way with
+--arrays-uf-always.
